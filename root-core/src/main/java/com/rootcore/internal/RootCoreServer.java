@@ -45,6 +45,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     private final ThreadLocal<List<RegisteredObject>> operationObjects =
             new ThreadLocal<>();
     private final AtomicInteger activeOperations = new AtomicInteger(0);
+    private final Object operationLock = new Object();
     private static final int MAX_CONCURRENT_OPERATIONS = 16;
 
     private IBinder clientToken;
@@ -191,14 +192,20 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
             enforceTypedOperationPermission(operation);
 
-            int active = activeOperations.incrementAndGet();
-            if (active > MAX_CONCURRENT_OPERATIONS) {
-                activeOperations.decrementAndGet();
-                throw new ResourceLimitException(
-                        "Concurrent RootCore operation limit reached"
-                );
+            synchronized (operationLock) {
+                if (closed) {
+                    throw new IllegalStateException(
+                            "Root Core session is closing"
+                    );
+                }
+                if (activeOperations.get() >= MAX_CONCURRENT_OPERATIONS) {
+                    throw new ResourceLimitException(
+                            "Concurrent RootCore operation limit reached"
+                    );
+                }
+                activeOperations.incrementAndGet();
+                slotAcquired = true;
             }
-            slotAcquired = true;
 
             com.rootcore.RootCoreValue result =
                     RootCoreDispatcher.dispatch(this, request);
@@ -1676,17 +1683,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     private synchronized void shutdown() {
-        if (closed) return;
-        closed = true;
+        synchronized (operationLock) {
+            if (closed) return;
+            closed = true;
+        }
 
         handler.removeCallbacks(idleShutdown);
-
-        List<ObjectEntry> remainingObjects = objects.detachAll();
-
-        // Start all object close operations before waiting for any of them.
-        for (ObjectEntry entry : remainingObjects) {
-            entry.requestClose();
-        }
 
         if (clientToken != null && deathRecipient != null) {
             try {
@@ -1699,20 +1701,17 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         deathRecipient = null;
         connected = false;
 
-        android.util.Log.i(TAG,
-                "Root Core session closing; detached objects="
-                        + remainingObjects.size());
+        android.util.Log.i(TAG, "Root Core session closing");
 
-        // Never block the main Looper while client operations or object
-        // cleanup may need it. All waiting happens on a dedicated worker.
+        // Existing operations are allowed to finish before object registry
+        // entries are detached or marked as closing.
         Thread shutdownWorker = new Thread(() -> {
-            // One shared deadline prevents 256 objects from each consuming
-            // a separate RELEASE_CLOSE_TIMEOUT_MS interval.
-            long deadline = System.nanoTime()
+            long operationDeadline = System.nanoTime()
                     + RELEASE_CLOSE_TIMEOUT_MS * 1_000_000L;
 
             while (activeOperations.get() > 0) {
-                long remainingNanos = deadline - System.nanoTime();
+                long remainingNanos =
+                        operationDeadline - System.nanoTime();
                 if (remainingNanos <= 0L) {
                     android.util.Log.w(
                             TAG,
@@ -1738,8 +1737,21 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 }
             }
 
+            List<ObjectEntry> remainingObjects = objects.detachAll();
+
+            // Start all object close operations before waiting for any of them.
             for (ObjectEntry entry : remainingObjects) {
-                long remainingNanos = deadline - System.nanoTime();
+                entry.requestClose();
+            }
+
+            android.util.Log.i(TAG,
+                    "Root Core objects detached=" + remainingObjects.size());
+
+            long closeDeadline = System.nanoTime()
+                    + RELEASE_CLOSE_TIMEOUT_MS * 1_000_000L;
+
+            for (ObjectEntry entry : remainingObjects) {
+                long remainingNanos = closeDeadline - System.nanoTime();
                 if (remainingNanos <= 0L) {
                     android.util.Log.w(
                             TAG,
