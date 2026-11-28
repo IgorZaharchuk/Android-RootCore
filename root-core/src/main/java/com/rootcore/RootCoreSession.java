@@ -676,13 +676,15 @@ public final class RootCoreSession implements AutoCloseable {
             case "java.util.ArrayList":
                 return java.util.ArrayList.class;
             case "java.util.Set":
+                return java.util.LinkedHashSet.class;
             case "java.util.AbstractSet":
-                return java.util.Set.class;
+                return java.util.LinkedHashSet.class;
             case "java.util.LinkedHashSet":
                 return java.util.LinkedHashSet.class;
             case "java.util.Map":
+                return java.util.LinkedHashMap.class;
             case "java.util.AbstractMap":
-                return java.util.Map.class;
+                return java.util.LinkedHashMap.class;
             case "java.util.HashMap":
                 return java.util.HashMap.class;
             case "java.util.LinkedHashMap":
