@@ -120,6 +120,7 @@ public final class RootCoreSession implements AutoCloseable {
         AtomicReference<IBinder> tokenRef = new AtomicReference<>();
         AtomicReference<IBinder.DeathRecipient> deathRef = new AtomicReference<>();
         AtomicReference<Throwable> connectionError = new AtomicReference<>();
+        AtomicReference<RootCoreSession> sessionRef = new AtomicReference<>();
         AtomicBoolean binderAlive = new AtomicBoolean(false);
 
         HandlerThread receiverThread = new HandlerThread(
@@ -218,9 +219,14 @@ public final class RootCoreSession implements AutoCloseable {
                         remoteRef.set(null);
                         connectionError.compareAndSet(
                                 null,
-                                new RemoteException("Root Core Binder died during connection")
+                                new RemoteException("Root Core Binder died")
                         );
                         connected.countDown();
+
+                        RootCoreSession session = sessionRef.get();
+                        if (session != null) {
+                            session.close();
+                        }
                     };
 
                     remoteRef.set(manager);
@@ -311,17 +317,36 @@ public final class RootCoreSession implements AutoCloseable {
                 throw new IOException("Root Core process exited before session became ready");
             }
 
-            return new RootCoreSession(
+            RootCoreSession session = new RootCoreSession(
                     context, process, sessionId, receiver, receiverThread,
                     manager, token, death, binderAlive
             );
+            sessionRef.set(session);
+
+            // The Binder may die after the receiver's initial liveness check
+            // but before open() publishes the new session to its caller.
+            if (!binderAlive.get()
+                    || !manager.asBinder().isBinderAlive()
+                    || !process.isAlive()) {
+                throw new IOException(
+                        "Root Core Binder died before session became ready",
+                        connectionError.get()
+                );
+            }
+
+            return session;
         } catch (Throwable error) {
-            IRootCoreManager candidate = remoteRef.getAndSet(null);
-            if (candidate != null) {
-                try {
-                    candidate.close();
-                } catch (Throwable closeError) {
-                    error.addSuppressed(closeError);
+            RootCoreSession failedSession = sessionRef.getAndSet(null);
+            if (failedSession != null) {
+                failedSession.close();
+            } else {
+                IRootCoreManager candidate = remoteRef.getAndSet(null);
+                if (candidate != null) {
+                    try {
+                        candidate.close();
+                    } catch (Throwable closeError) {
+                        error.addSuppressed(closeError);
+                    }
                 }
             }
 
