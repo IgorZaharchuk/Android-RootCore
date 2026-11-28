@@ -19,7 +19,8 @@ import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1447,21 +1448,68 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         private static final int MAX_OBJECTS = 256;
 
         private final Map<String, ObjectEntry> entries = new HashMap<>();
+        private final ReferenceQueue<Object> collectedIdentities =
+                new ReferenceQueue<>();
+        private final Map<IdentityWeakReference, IdentityRecord> identities =
+                new HashMap<>();
 
-        // Retain identity tombstones for the lifetime of the session. This
-        // prevents an instance whose final reference was released from being
-        // exported again and closed a second time.
-        private final IdentityHashMap<Object, ObjectEntry> identities =
-                new IdentityHashMap<>();
-
+        private int activePhysicalObjects;
         private boolean closed;
+
+        private static final class IdentityRecord {
+            ObjectEntry entry;
+
+            IdentityRecord(ObjectEntry entry) {
+                this.entry = entry;
+            }
+        }
+
+        private static final class IdentityWeakReference
+                extends WeakReference<Object> {
+            private final int identityHash;
+
+            IdentityWeakReference(
+                    Object instance,
+                    ReferenceQueue<Object> queue
+            ) {
+                super(instance, queue);
+                identityHash = System.identityHashCode(instance);
+            }
+
+            @Override
+            public int hashCode() {
+                return identityHash;
+            }
+
+            @Override
+            public boolean equals(Object other) {
+                if (this == other) return true;
+                if (!(other instanceof IdentityWeakReference)) return false;
+
+                Object mine = get();
+                return mine != null
+                        && mine == ((IdentityWeakReference) other).get();
+            }
+        }
+
+        private void drainCollectedIdentities() {
+            IdentityWeakReference reference;
+            while ((reference =
+                    (IdentityWeakReference) collectedIdentities.poll()) != null) {
+                identities.remove(reference);
+            }
+        }
 
         synchronized ObjectEntry register(String id, ObjectEntry candidate) {
             if (closed) return null;
 
+            drainCollectedIdentities();
+
             Object instance = candidate.instance();
-            ObjectEntry entry = identities.get(instance);
-            boolean newIdentity = entry == null;
+            IdentityWeakReference lookup =
+                    new IdentityWeakReference(instance, null);
+            IdentityRecord record = identities.get(lookup);
+            boolean newIdentity = record == null;
 
             if (entries.size() >= MAX_REFERENCES) {
                 throw new ResourceLimitException(
@@ -1470,21 +1518,38 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 );
             }
 
-            if (newIdentity && identities.size() >= MAX_OBJECTS) {
+            if (newIdentity && activePhysicalObjects >= MAX_OBJECTS) {
                 throw new ResourceLimitException(
                         "RootCore physical object limit reached ("
                                 + MAX_OBJECTS + ")"
                 );
             }
 
+            ObjectEntry entry;
             if (newIdentity) {
                 entry = candidate;
-                identities.put(instance, entry);
+                IdentityWeakReference key =
+                        new IdentityWeakReference(instance, collectedIdentities);
+                record = new IdentityRecord(entry);
+                identities.put(key, record);
+                activePhysicalObjects++;
+
+                IdentityRecord registeredRecord = record;
+                entry.setCloseFinishedCallback(
+                        () -> onEntryCloseFinished(key, registeredRecord, entry)
+                );
+            } else {
+                entry = record.entry;
+                if (entry == null || !entry.addReference()) {
+                    throw new IllegalStateException(
+                            "Object has already entered its closing lifecycle"
+                    );
+                }
             }
 
-            if (!entry.addReference()) {
+            if (newIdentity && !entry.addReference()) {
                 throw new IllegalStateException(
-                        "Object has already entered its closing lifecycle"
+                        "New object could not acquire its first reference"
                 );
             }
 
@@ -1492,8 +1557,25 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             return entry;
         }
 
+        private synchronized void onEntryCloseFinished(
+                IdentityWeakReference key,
+                IdentityRecord record,
+                ObjectEntry entry
+        ) {
+            if (record.entry != entry) return;
+
+            record.entry = null;
+            if (activePhysicalObjects > 0) {
+                activePhysicalObjects--;
+            }
+            drainCollectedIdentities();
+        }
+
         synchronized boolean containsInstance(Object instance) {
-            return identities.containsKey(instance);
+            drainCollectedIdentities();
+            return identities.containsKey(
+                    new IdentityWeakReference(instance, null)
+            );
         }
 
         synchronized ObjectEntry get(String id) {
@@ -1534,11 +1616,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         synchronized List<ObjectEntry> detachAll() {
             closed = true;
 
-            // IdentityHashMap values are unique by physical object identity.
-            List<ObjectEntry> result = new ArrayList<>(identities.values());
-
-            for (ObjectEntry entry : result) {
-                entry.markClosing();
+            List<ObjectEntry> result = new ArrayList<>();
+            for (IdentityRecord record : identities.values()) {
+                if (record.entry != null) {
+                    result.add(record.entry);
+                    record.entry.markClosing();
+                }
             }
 
             entries.clear();
@@ -1552,9 +1635,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         private boolean closing;
         private boolean closeStarted;
         private boolean closeFinished;
+        private boolean closeFinishing;
         private int activeInvocations;
         private int references;
         private Throwable closeError;
+        private Runnable closeFinishedCallback;
 
         ObjectEntry(Object instance) {
             if (instance == null) {
@@ -1593,6 +1678,15 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         synchronized int referenceCount() {
             return references;
+        }
+
+        synchronized void setCloseFinishedCallback(Runnable callback) {
+            if (closeStarted || closeFinished) {
+                throw new IllegalStateException(
+                        "Close callback must be set before closing"
+                );
+            }
+            closeFinishedCallback = callback;
         }
 
         synchronized boolean isClosing() {
@@ -1659,16 +1753,13 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             try {
                 worker.start();
             } catch (Throwable error) {
-                synchronized (this) {
-                    closeError = error;
-                    closeFinished = true;
-                    notifyAll();
-                }
+                finishClose(error);
             }
         }
 
         private void performClose() {
             boolean interrupted = false;
+            Throwable failure = null;
 
             try {
                 synchronized (this) {
@@ -1685,16 +1776,34 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                     ((AutoCloseable) instance).close();
                 }
             } catch (Exception error) {
-                closeError = error;
+                failure = error;
             } catch (Error error) {
-                closeError = error;
+                failure = error;
                 throw error;
+            } finally {
+                finishClose(failure);
+                if (interrupted) Thread.currentThread().interrupt();
+            }
+        }
+
+        private void finishClose(Throwable error) {
+            Runnable callback;
+            synchronized (this) {
+                if (closeFinished || closeFinishing) return;
+                closeFinishing = true;
+                if (error != null) closeError = error;
+                callback = closeFinishedCallback;
+                closeFinishedCallback = null;
+            }
+
+            try {
+                if (callback != null) callback.run();
             } finally {
                 synchronized (this) {
                     closeFinished = true;
+                    closeFinishing = false;
                     notifyAll();
                 }
-                if (interrupted) Thread.currentThread().interrupt();
             }
         }
 

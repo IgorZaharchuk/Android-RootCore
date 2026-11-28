@@ -201,4 +201,50 @@ public class ObjectRegistryTest {
         assertNull(first.closeAndWait(2_000));
         assertEquals(1, instance.closes.get());
     }
+
+    @Test
+    public void closedInstanceCannotBeExportedAgainWhileStillReachable()
+            throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        CloseCounter instance = new CloseCounter();
+
+        RootCoreServer.ObjectEntry entry =
+                registry.register("first", new RootCoreServer.ObjectEntry(instance));
+        registry.remove("first");
+        assertNull(entry.closeAndWait(2_000));
+
+        try {
+            registry.register("second", new RootCoreServer.ObjectEntry(instance));
+            fail("A closed physical instance must remain tombstoned");
+        } catch (IllegalStateException expected) {
+            // Expected while the physical instance remains reachable.
+        }
+    }
+
+    @Test
+    public void physicalObjectLimitAppliesOnlyToActiveObjects()
+            throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+
+        for (int i = 0; i < 300; i++) {
+            Object instance = new Object();
+            String id = "object-" + i;
+
+            RootCoreServer.ObjectEntry entry =
+                    registry.register(id, new RootCoreServer.ObjectEntry(instance));
+            assertNotNull(entry);
+            assertSame(entry, registry.remove(id));
+            assertNull(entry.closeAndWait(2_000));
+        }
+
+        Object finalInstance = new Object();
+        RootCoreServer.ObjectEntry finalEntry = registry.register(
+                "after-churn", new RootCoreServer.ObjectEntry(finalInstance)
+        );
+        assertNotNull(finalEntry);
+        assertEquals(1, registry.size());
+    }
+
 }
