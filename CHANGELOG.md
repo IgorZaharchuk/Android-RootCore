@@ -13,7 +13,7 @@ Initial documented pre-1.0 release.
 
 - Typed Binder-based root execution bridge.
 - Client-provided `RootCorePolicy` authorization.
-- Protocol version 1 with ten operation types.
+- Protocol version 2 with eleven operation types.
 - Typed request and response values.
 - Provider query and activity launch operations.
 - Constrained object creation and reflection operations.

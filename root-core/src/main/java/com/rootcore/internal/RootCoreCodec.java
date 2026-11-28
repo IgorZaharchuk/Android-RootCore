@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bundle-based wire codec for RootCore Protocol v1. */
+/** Bundle-based wire codec for RootCore Protocol v2. */
 public final class RootCoreCodec {
     public static final int PROTOCOL_VERSION = 2;
 

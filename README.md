@@ -40,7 +40,7 @@ the client deliberately executes with root privileges runs with UID 0.
 
 ## Protocol
 
-Protocol version 1 defines the following operations:
+Protocol version 2 defines the following 11 operations:
 
 | Operation | Purpose |
 |---|---|
@@ -49,6 +49,7 @@ Protocol version 1 defines the following operations:
 | `LAUNCH_ACTIVITY` | Launch an authorized activity |
 | `CREATE_OBJECT` | Create an object |
 | `INVOKE_METHOD` | Invoke an allowed method |
+| `INVOKE_STATIC_METHOD` | Invoke an allowed static method |
 | `RELEASE_OBJECT` | Release an object reference |
 | `GET_FIELD` | Read an instance field |
 | `SET_FIELD` | Write an instance field |
