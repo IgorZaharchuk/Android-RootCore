@@ -2,6 +2,7 @@ package com.rootcore.internal;
 
 import org.junit.Test;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,18 @@ public class ObjectRegistryTest {
             closes.incrementAndGet();
             closeEntered.countDown();
         }
+    }
+
+    private static WeakReference<Object> createClosedInstanceReference(
+            RootCoreServer.ObjectRegistry registry) throws Exception {
+        Object instance = new Object();
+        RootCoreServer.ObjectEntry entry =
+                registry.register("gc", new RootCoreServer.ObjectEntry(instance));
+
+        assertSame(entry, registry.remove("gc"));
+        assertNull(entry.closeAndWait(2_000));
+
+        return new WeakReference<>(instance);
     }
 
     @Test
@@ -220,6 +233,27 @@ public class ObjectRegistryTest {
         } catch (IllegalStateException expected) {
             // Expected while the physical instance remains reachable.
         }
+    }
+
+    @Test
+    public void closedIdentityDoesNotKeepInstanceReachable() throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        WeakReference<Object> reference =
+                createClosedInstanceReference(registry);
+
+        for (int i = 0; i < 80 && reference.get() != null; i++) {
+            System.gc();
+            System.runFinalization();
+            Thread.sleep(25);
+        }
+
+        assertNull("Closed identity must not retain its instance", reference.get());
+
+        RootCoreServer.ObjectEntry next = registry.register(
+                "after-gc", new RootCoreServer.ObjectEntry(new Object())
+        );
+        assertNotNull(next);
     }
 
     @Test
