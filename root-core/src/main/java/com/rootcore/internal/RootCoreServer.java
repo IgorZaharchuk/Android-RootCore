@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -584,30 +585,38 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
     }
 
-    private void registerObject(String id, ObjectEntry entry)
+    private void registerObject(String id, ObjectEntry candidate)
             throws Throwable {
+        ObjectEntry entry;
+
         try {
-            if (!objects.register(id, entry)) {
+            entry = objects.register(id, candidate);
+            if (entry == null) {
                 throw new IllegalStateException(
                         "RootCore session is closing"
                 );
             }
         } catch (Throwable registrationError) {
-            closeFailedRegistration(entry, registrationError);
+            // A candidate may be another wrapper around an instance already
+            // owned by the registry. Never close that shared physical object
+            // just because this additional reference could not be registered.
+            if (!objects.containsInstance(candidate.instance())) {
+                closeFailedRegistration(candidate, registrationError);
+            }
             throw registrationError;
         }
 
         List<RegisteredObject> current = operationObjects.get();
         if (current == null) {
             ObjectEntry removed = objects.remove(id);
+            ObjectEntry cleanup = removed == null ? entry : removed;
             IllegalStateException registrationError =
                     new IllegalStateException(
                             "Object registration outside an active operation"
                     );
-            closeFailedRegistration(
-                    removed == null ? entry : removed,
-                    registrationError
-            );
+            if (cleanup.isClosing()) {
+                closeFailedRegistration(cleanup, registrationError);
+            }
             throw registrationError;
         }
 
@@ -615,10 +624,10 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             current.add(new RegisteredObject(id, entry));
         } catch (Throwable trackingError) {
             ObjectEntry removed = objects.remove(id);
-            closeFailedRegistration(
-                    removed == null ? entry : removed,
-                    trackingError
-            );
+            ObjectEntry cleanup = removed == null ? entry : removed;
+            if (cleanup.isClosing()) {
+                closeFailedRegistration(cleanup, trackingError);
+            }
             throw trackingError;
         }
     }
@@ -656,11 +665,13 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             ObjectEntry entry = removed == null
                     ? registered.entry : removed;
 
-            try {
-                entry.requestClose();
-                closing.add(entry);
-            } catch (Throwable closeError) {
-                originalError.addSuppressed(closeError);
+            if (entry.isClosing()) {
+                try {
+                    entry.requestClose();
+                    closing.add(entry);
+                } catch (Throwable closeError) {
+                    originalError.addSuppressed(closeError);
+                }
             }
         }
 
@@ -823,8 +834,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         throw new IllegalStateException("Object registry changed during release");
     }
 
-    Throwable closeError = removed.closeAndWait(RELEASE_CLOSE_TIMEOUT_MS);
-    if (closeError != null) throw closeError;
+    if (removed.isClosing()) {
+        Throwable closeError =
+                removed.closeAndWait(RELEASE_CLOSE_TIMEOUT_MS);
+        if (closeError != null) throw closeError;
+    }
 
     return com.rootcore.RootCoreValue.of(true);
 }
@@ -1438,19 +1452,58 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         return result;
     }
 
-    private static final class ObjectRegistry {
+    static final class ObjectRegistry {
+        private static final int MAX_REFERENCES = 256;
+        private static final int MAX_OBJECTS = 256;
+
         private final Map<String, ObjectEntry> entries = new HashMap<>();
+
+        // Retain identity tombstones for the lifetime of the session. This
+        // prevents an instance whose final reference was released from being
+        // exported again and closed a second time.
+        private final IdentityHashMap<Object, ObjectEntry> identities =
+                new IdentityHashMap<>();
+
         private boolean closed;
 
-        synchronized boolean register(String id, ObjectEntry entry) {
-            if (closed) return false;
-            if (entries.size() >= 256) {
+        synchronized ObjectEntry register(String id, ObjectEntry candidate) {
+            if (closed) return null;
+
+            Object instance = candidate.instance();
+            ObjectEntry entry = identities.get(instance);
+            boolean newIdentity = entry == null;
+
+            if (entries.size() >= MAX_REFERENCES) {
                 throw new ResourceLimitException(
-                        "RootCore object limit reached (256)"
+                        "RootCore remote reference limit reached ("
+                                + MAX_REFERENCES + ")"
                 );
             }
+
+            if (newIdentity && identities.size() >= MAX_OBJECTS) {
+                throw new ResourceLimitException(
+                        "RootCore physical object limit reached ("
+                                + MAX_OBJECTS + ")"
+                );
+            }
+
+            if (newIdentity) {
+                entry = candidate;
+                identities.put(instance, entry);
+            }
+
+            if (!entry.addReference()) {
+                throw new IllegalStateException(
+                        "Object has already entered its closing lifecycle"
+                );
+            }
+
             entries.put(id, entry);
-            return true;
+            return entry;
+        }
+
+        synchronized boolean containsInstance(Object instance) {
+            return identities.containsKey(instance);
         }
 
         synchronized ObjectEntry get(String id) {
@@ -1462,13 +1515,9 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
             ObjectEntry entry = entries.remove(id);
             if (entry != null) {
-                entry.markClosing();
+                entry.releaseReference();
             }
             return entry;
-        }
-
-        synchronized boolean containsKey(String id) {
-            return !closed && id != null && entries.containsKey(id);
         }
 
         synchronized int size() {
@@ -1477,7 +1526,9 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         synchronized List<ObjectEntry> detachAll() {
             closed = true;
-            List<ObjectEntry> result = new ArrayList<>(entries.values());
+
+            // IdentityHashMap values are unique by physical object identity.
+            List<ObjectEntry> result = new ArrayList<>(identities.values());
 
             for (ObjectEntry entry : result) {
                 entry.markClosing();
@@ -1488,16 +1539,20 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
     }
 
-    private static final class ObjectEntry {
+    static final class ObjectEntry {
         private final Object instance;
 
         private boolean closing;
         private boolean closeStarted;
         private boolean closeFinished;
         private int activeInvocations;
+        private int references;
         private Throwable closeError;
 
         ObjectEntry(Object instance) {
+            if (instance == null) {
+                throw new IllegalArgumentException("Object instance is null");
+            }
             this.instance = instance;
         }
 
@@ -1507,6 +1562,34 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         Class<?> type() {
             return instance.getClass();
+        }
+
+        synchronized boolean addReference() {
+            if (closing || closeStarted || closeFinished) return false;
+            references++;
+            return true;
+        }
+
+        synchronized void releaseReference() {
+            if (references <= 0) {
+                throw new IllegalStateException(
+                        "Object reference count underflow"
+                );
+            }
+
+            references--;
+            if (references == 0) {
+                closing = true;
+                notifyAll();
+            }
+        }
+
+        synchronized int referenceCount() {
+            return references;
+        }
+
+        synchronized boolean isClosing() {
+            return closing;
         }
 
         Object acquireLease() {
@@ -1536,7 +1619,8 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
         }
 
-        void writeField(java.lang.reflect.Field field, Object value) throws Throwable {
+        void writeField(java.lang.reflect.Field field, Object value)
+                throws Throwable {
             beginInvocation();
             try {
                 field.set(instance, value);
@@ -1547,9 +1631,10 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         private synchronized void beginInvocation() {
             if (closing) {
-                throw new IllegalStateException("Object is closing or has been released");
+                throw new IllegalStateException(
+                        "Object is closing or has been released"
+                );
             }
-
             activeInvocations++;
         }
 
@@ -1562,11 +1647,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         synchronized void markClosing() {
             closing = true;
+            references = 0;
             notifyAll();
         }
 
         void requestClose() {
-            Thread worker = null;
+            Thread worker;
 
             synchronized (this) {
                 closing = true;
@@ -1575,7 +1661,10 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 if (closeStarted || closeFinished) return;
                 closeStarted = true;
 
-                worker = new Thread(this::performClose, "RootCoreObjectClose");
+                worker = new Thread(
+                        this::performClose,
+                        "RootCoreObjectClose"
+                );
                 worker.setDaemon(true);
             }
 

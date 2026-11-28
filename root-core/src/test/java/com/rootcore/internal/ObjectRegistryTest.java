@@ -1,0 +1,185 @@
+package com.rootcore.internal;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.Assert.*;
+
+public class ObjectRegistryTest {
+
+    private static final class CloseCounter implements AutoCloseable {
+        final AtomicInteger closes = new AtomicInteger();
+        final CountDownLatch closeEntered = new CountDownLatch(1);
+
+        @Override
+        public void close() {
+            closes.incrementAndGet();
+            closeEntered.countDown();
+        }
+    }
+
+    @Test
+    public void repeatedExportSharesPhysicalEntryAndClosesAfterLastRelease()
+            throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        CloseCounter instance = new CloseCounter();
+
+        RootCoreServer.ObjectEntry first =
+                registry.register("first", new RootCoreServer.ObjectEntry(instance));
+        RootCoreServer.ObjectEntry second =
+                registry.register("second", new RootCoreServer.ObjectEntry(instance));
+
+        assertSame(first, second);
+        assertEquals(2, first.referenceCount());
+
+        assertSame(first, registry.remove("first"));
+        assertFalse(first.isClosing());
+        assertEquals(0, instance.closes.get());
+
+        assertSame(first, registry.remove("second"));
+        assertTrue(first.isClosing());
+
+        assertNull(first.closeAndWait(2_000));
+        assertEquals(1, instance.closes.get());
+    }
+
+    @Test
+    public void equalButDistinctInstancesHaveDifferentEntries() {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+
+        Object firstInstance = new EqualObject();
+        Object secondInstance = new EqualObject();
+
+        RootCoreServer.ObjectEntry first =
+                registry.register("first", new RootCoreServer.ObjectEntry(firstInstance));
+        RootCoreServer.ObjectEntry second =
+                registry.register("second", new RootCoreServer.ObjectEntry(secondInstance));
+
+        assertNotSame(first, second);
+    }
+
+    private static final class EqualObject {
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EqualObject;
+        }
+
+        @Override
+        public int hashCode() {
+            return 1;
+        }
+    }
+
+    @Test
+    public void concurrentReleaseClosesPhysicalInstanceExactlyOnce()
+            throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        CloseCounter instance = new CloseCounter();
+
+        RootCoreServer.ObjectEntry entry =
+                registry.register("a", new RootCoreServer.ObjectEntry(instance));
+        registry.register("b", new RootCoreServer.ObjectEntry(instance));
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = executor.submit(() -> {
+                RootCoreServer.ObjectEntry removed = registry.remove("a");
+                if (removed.isClosing()) removed.requestClose();
+            });
+            Future<?> second = executor.submit(() -> {
+                RootCoreServer.ObjectEntry removed = registry.remove("b");
+                if (removed.isClosing()) removed.requestClose();
+            });
+
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+
+            assertNull(entry.closeAndWait(2_000));
+            assertEquals(1, instance.closes.get());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void closeWaitsForActiveInvocationLease() throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        CloseCounter instance = new CloseCounter();
+
+        RootCoreServer.ObjectEntry entry =
+                registry.register("only", new RootCoreServer.ObjectEntry(instance));
+
+        entry.acquireLease();
+        registry.remove("only");
+        entry.requestClose();
+
+        assertFalse(instance.closeEntered.await(100, TimeUnit.MILLISECONDS));
+
+        entry.releaseLease();
+
+        assertTrue(instance.closeEntered.await(2, TimeUnit.SECONDS));
+        assertNull(entry.closeAndWait(2_000));
+        assertEquals(1, instance.closes.get());
+    }
+
+    @Test
+    public void detachAllReturnsEachPhysicalInstanceOnlyOnce() {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+
+        Object shared = new Object();
+        Object another = new Object();
+
+        registry.register("one", new RootCoreServer.ObjectEntry(shared));
+        registry.register("two", new RootCoreServer.ObjectEntry(shared));
+        registry.register("three", new RootCoreServer.ObjectEntry(another));
+
+        List<RootCoreServer.ObjectEntry> detached = registry.detachAll();
+
+        assertEquals(2, detached.size());
+        assertEquals(0, registry.size());
+        assertNull(registry.register("four", new RootCoreServer.ObjectEntry(new Object())));
+
+        for (RootCoreServer.ObjectEntry entry : detached) {
+            assertTrue(entry.isClosing());
+        }
+    }
+
+    @Test
+    public void releasingOneReferenceDoesNotCloseSharedObjectDuringRollback()
+            throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        CloseCounter instance = new CloseCounter();
+
+        RootCoreServer.ObjectEntry first =
+                registry.register("preexisting", new RootCoreServer.ObjectEntry(instance));
+        registry.register("created-during-operation",
+                new RootCoreServer.ObjectEntry(instance));
+
+        RootCoreServer.ObjectEntry removed =
+                registry.remove("created-during-operation");
+
+        if (removed.isClosing()) removed.requestClose();
+
+        assertFalse(removed.isClosing());
+        assertEquals(1, removed.referenceCount());
+        assertEquals(0, instance.closes.get());
+
+        registry.remove("preexisting");
+        assertNull(first.closeAndWait(2_000));
+        assertEquals(1, instance.closes.get());
+    }
+}
