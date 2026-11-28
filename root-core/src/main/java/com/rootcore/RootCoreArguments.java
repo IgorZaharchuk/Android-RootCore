@@ -79,7 +79,17 @@ public final class RootCoreArguments {
             for (int i = 0; i < Array.getLength(value); i++) {
                 items.add(encode(Array.get(value, i), sessionId));
             }
-            return RootCoreValue.array(items);
+            return RootCoreValue.array(
+                    items, typeName(value.getClass().getComponentType())
+            );
+        }
+
+        if (value instanceof java.util.Set<?>) {
+            List<RootCoreValue> items = new ArrayList<>();
+            for (Object item : (java.util.Set<?>) value) {
+                items.add(encode(item, sessionId));
+            }
+            return RootCoreValue.set(items);
         }
 
         if (value instanceof Iterable<?>) {

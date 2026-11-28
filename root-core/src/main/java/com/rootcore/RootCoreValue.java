@@ -7,13 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Immutable typed value used by RootCore Protocol v1. */
+/** Immutable typed value used by RootCore Protocol v2. */
 public final class RootCoreValue {
     public enum Kind {
         NULL(0), VOID(1), BOOLEAN(2), BYTE(3), SHORT(4), INT(5),
         LONG(6), FLOAT(7), DOUBLE(8), STRING(9), BYTE_ARRAY(10),
         ARRAY(11), LIST(12), MAP(13), STRUCT(14), OBJECT_REF(15),
-        EXTENSION(16);
+        EXTENSION(16), SET(17);
 
         private final int code;
         Kind(int code) { this.code = code; }
@@ -29,10 +29,18 @@ public final class RootCoreValue {
 
     private final Kind kind;
     private final Object value;
+    private final String componentTypeName;
 
     private RootCoreValue(Kind kind, Object value) {
+        this(kind, value, null);
+    }
+
+    private RootCoreValue(
+            Kind kind, Object value, String componentTypeName
+    ) {
         this.kind = Objects.requireNonNull(kind, "kind");
         this.value = value;
+        this.componentTypeName = componentTypeName;
     }
 
     private static RootCoreValue scalar(Kind kind, Object value) {
@@ -58,11 +66,30 @@ public final class RootCoreValue {
     }
 
     public static RootCoreValue array(List<RootCoreValue> values) {
-        return sequence(Kind.ARRAY, values);
+        return array(values, null);
+    }
+
+    public static RootCoreValue array(
+            List<RootCoreValue> values, String componentTypeName
+    ) {
+        Objects.requireNonNull(values, "values");
+        ArrayList<RootCoreValue> copy = new ArrayList<>(values);
+        if (copy.contains(null)) throw new IllegalArgumentException("Null item");
+        if (componentTypeName != null
+                && componentTypeName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Array component type is empty");
+        }
+        return new RootCoreValue(
+                Kind.ARRAY, Collections.unmodifiableList(copy), componentTypeName
+        );
     }
 
     public static RootCoreValue list(List<RootCoreValue> values) {
         return sequence(Kind.LIST, values);
+    }
+
+    public static RootCoreValue set(List<RootCoreValue> values) {
+        return sequence(Kind.SET, values);
     }
 
     private static RootCoreValue sequence(Kind kind, List<RootCoreValue> values) {
@@ -111,6 +138,7 @@ public final class RootCoreValue {
     }
 
     public Kind getKind() { return kind; }
+    public String getComponentTypeName() { return componentTypeName; }
 
     public boolean asBoolean() { return (Boolean) value; }
     public byte asByte() { return (Byte) value; }

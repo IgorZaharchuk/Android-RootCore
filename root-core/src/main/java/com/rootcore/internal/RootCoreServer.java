@@ -1117,12 +1117,28 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         case OBJECT_REF:
             return acquireObjectValue(value, target, leases);
         case ARRAY:
-        case LIST: {
+        case LIST:
+        case SET: {
             List<com.rootcore.RootCoreValue> items = value.asSequence();
 
-            if (target.isArray()) {
-                Class<?> component = target.getComponentType();
-                Object array = java.lang.reflect.Array.newInstance(component, items.size());
+            if (value.getKind() == com.rootcore.RootCoreValue.Kind.ARRAY) {
+                Class<?> component;
+                if (target.isArray()) {
+                    component = target.getComponentType();
+                } else if (target == Object.class
+                        && value.getComponentTypeName() != null) {
+                    component = loadClientType(value.getComponentTypeName());
+                } else if (target == Object.class) {
+                    component = Object.class;
+                } else {
+                    throw new UnsupportedOperationException(
+                            "Array cannot be converted to " + target
+                    );
+                }
+
+                Object array = java.lang.reflect.Array.newInstance(
+                        component, items.size()
+                );
                 for (int i = 0; i < items.size(); i++) {
                     java.lang.reflect.Array.set(
                             array, i, fromRootValue(items.get(i), component, leases)
@@ -1131,13 +1147,15 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 return array;
             }
 
-            if (java.util.Set.class.isAssignableFrom(target)) {
-                if (!target.isAssignableFrom(java.util.LinkedHashSet.class)) {
+            if (value.getKind() == com.rootcore.RootCoreValue.Kind.SET) {
+                if (target != Object.class
+                        && !target.isAssignableFrom(java.util.LinkedHashSet.class)) {
                     throw new UnsupportedOperationException(
-                            "Set target cannot accept LinkedHashSet: " + target
+                            "SET cannot be converted to " + target
                     );
                 }
-                java.util.LinkedHashSet<Object> set = new java.util.LinkedHashSet<>();
+                java.util.LinkedHashSet<Object> set =
+                        new java.util.LinkedHashSet<>();
                 for (com.rootcore.RootCoreValue item : items) {
                     set.add(fromRootValue(item, Object.class, leases));
                 }
@@ -1154,16 +1172,19 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
 
             throw new UnsupportedOperationException(
-                    "Sequence cannot be converted to " + target
+                    "LIST cannot be converted to " + target
             );
         }
         case MAP:
         case STRUCT: {
-            if (target != Object.class && !Map.class.isAssignableFrom(target)) {
-                throw new UnsupportedOperationException("MAP/STRUCT target must be Map or Object");
+            if (target != Object.class
+                    && !target.isAssignableFrom(LinkedHashMap.class)) {
+                throw new UnsupportedOperationException(
+                        "MAP/STRUCT cannot be converted to " + target
+                );
             }
 
-            Map<String, Object> map = new HashMap<>();
+            Map<String, Object> map = new LinkedHashMap<>();
             for (Map.Entry<String, com.rootcore.RootCoreValue> entry
                     : value.asFields().entrySet()) {
                 map.put(
@@ -1214,7 +1235,21 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                         value.getClass().getComponentType()
                 ));
             }
-            return com.rootcore.RootCoreValue.array(items);
+            return com.rootcore.RootCoreValue.array(
+                    items, rootTypeName(value.getClass().getComponentType())
+            );
+        }
+        if (value instanceof java.util.Set) {
+            List<com.rootcore.RootCoreValue> items = new ArrayList<>();
+            for (Object item : (java.util.Set<?>) value) {
+                if (items.size() >= RootCoreCodec.MAX_COLLECTION_ITEMS) {
+                    throw new IllegalArgumentException("Result collection exceeds item limit");
+                }
+                items.add(toRootValue(
+                        item, item == null ? Object.class : item.getClass()
+                ));
+            }
+            return com.rootcore.RootCoreValue.set(items);
         }
         if (value instanceof Iterable) {
             List<com.rootcore.RootCoreValue> items = new ArrayList<>();
@@ -1251,6 +1286,13 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         );
     }
 
+
+    private static String rootTypeName(Class<?> type) {
+        if (type.isArray()) {
+            return rootTypeName(type.getComponentType()) + "[]";
+        }
+        return type.getName();
+    }
 
     private Object acquireObjectValue(
             com.rootcore.RootCoreValue value,

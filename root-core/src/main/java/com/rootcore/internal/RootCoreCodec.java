@@ -14,7 +14,7 @@ import java.util.Map;
 
 /** Bundle-based wire codec for RootCore Protocol v1. */
 public final class RootCoreCodec {
-    public static final int PROTOCOL_VERSION = 1;
+    public static final int PROTOCOL_VERSION = 2;
 
     public static final int MAX_REQUEST_BYTES = 256 * 1024;
     public static final int MAX_RESPONSE_BYTES = 256 * 1024;
@@ -147,7 +147,8 @@ public final class RootCoreCodec {
                 break;
             }
             case ARRAY:
-            case LIST: {
+            case LIST:
+            case SET: {
                 List<RootCoreValue> items = value.asSequence();
                 checkCollection(items.size());
                 ArrayList<Bundle> encoded = new ArrayList<>(items.size());
@@ -155,6 +156,12 @@ public final class RootCoreCodec {
                     encoded.add(encodeValue(item, depth + 1, budget));
                 }
                 out.putParcelableArrayList("items", encoded);
+                if (value.getKind() == RootCoreValue.Kind.ARRAY
+                        && value.getComponentTypeName() != null) {
+                    out.putString("componentType", checkedString(
+                            value.getComponentTypeName()
+                    ));
+                }
                 break;
             }
             case MAP:
@@ -206,7 +213,8 @@ public final class RootCoreCodec {
                 return RootCoreValue.of(bytes);
             }
             case ARRAY:
-            case LIST: {
+            case LIST:
+            case SET: {
                 ArrayList<Bundle> raw = in.getParcelableArrayList("items");
                 if (raw == null) throw new IllegalArgumentException("Missing sequence");
                 checkCollection(raw.size());
@@ -214,8 +222,24 @@ public final class RootCoreCodec {
                 for (Bundle item : raw) {
                     items.add(decodeValue(requiredChild(item), depth + 1, budget));
                 }
-                return kind == RootCoreValue.Kind.ARRAY
-                        ? RootCoreValue.array(items) : RootCoreValue.list(items);
+                if (kind == RootCoreValue.Kind.ARRAY) {
+                    String componentType = null;
+                    if (in.containsKey("componentType")) {
+                        Object rawType = in.get("componentType");
+                        if (!(rawType instanceof String)
+                                || ((String) rawType).trim().isEmpty()) {
+                            throw new IllegalArgumentException(
+                                    "Invalid array component type"
+                            );
+                        }
+                        componentType = (String) rawType;
+                    }
+                    return RootCoreValue.array(items, componentType);
+                }
+                if (kind == RootCoreValue.Kind.SET) {
+                    return RootCoreValue.set(items);
+                }
+                return RootCoreValue.list(items);
             }
             case MAP:
             case STRUCT:
