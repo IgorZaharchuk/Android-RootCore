@@ -544,15 +544,40 @@ public final class RootCoreSession implements AutoCloseable {
                 return new RootObject<>(this, value);
             case ARRAY: {
                 List<RootCoreValue> items = value.asSequence();
+                Class<?> wireComponentType =
+                        apiArrayComponentType(value.getComponentTypeName());
                 Class<?> componentType = target.isArray()
                         ? target.getComponentType()
-                        : apiArrayComponentType(value.getComponentTypeName());
+                        : wireComponentType;
+
+                if (target.isArray()
+                        && componentType != Object.class
+                        && !componentType.isAssignableFrom(wireComponentType)) {
+                    throw new IllegalArgumentException(
+                            "Remote array component "
+                                    + wireComponentType.getTypeName()
+                                    + " cannot be represented as "
+                                    + componentType.getTypeName()
+                                    + "[]; root-side objects must use "
+                                    + "RootObject[] or Object[]"
+                    );
+                }
+
                 Object array = java.lang.reflect.Array.newInstance(
                         componentType, items.size()
                 );
                 for (int i = 0; i < items.size(); i++) {
                     Object item = decodeApiValue(items.get(i), componentType);
-                    java.lang.reflect.Array.set(array, i, item);
+                    try {
+                        java.lang.reflect.Array.set(array, i, item);
+                    } catch (IllegalArgumentException | ArrayStoreException error) {
+                        throw new IllegalArgumentException(
+                                "Array element " + i
+                                        + " is incompatible with "
+                                        + componentType.getTypeName(),
+                                error
+                        );
+                    }
                 }
                 return array;
             }
@@ -641,6 +666,27 @@ public final class RootCoreSession implements AutoCloseable {
             case "java.lang.Character": return Character.class;
             case "java.lang.String": return String.class;
             case "java.lang.Object": return Object.class;
+
+            // Collection arrays are represented by compatible standard
+            // implementations on the client side.
+            case "java.util.Collection":
+            case "java.util.List":
+            case "java.lang.Iterable":
+                return java.util.List.class;
+            case "java.util.ArrayList":
+                return java.util.ArrayList.class;
+            case "java.util.Set":
+            case "java.util.AbstractSet":
+                return java.util.Set.class;
+            case "java.util.LinkedHashSet":
+                return java.util.LinkedHashSet.class;
+            case "java.util.Map":
+            case "java.util.AbstractMap":
+                return java.util.Map.class;
+            case "java.util.HashMap":
+                return java.util.HashMap.class;
+            case "java.util.LinkedHashMap":
+                return java.util.LinkedHashMap.class;
             default:
                 if (typeName.endsWith("[]")) {
                     Class<?> nested = apiArrayComponentType(
