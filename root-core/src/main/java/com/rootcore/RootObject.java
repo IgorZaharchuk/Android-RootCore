@@ -185,10 +185,18 @@ public final class RootObject<T> implements AutoCloseable {
 
     @Override
     public void close() throws android.os.RemoteException {
-        if (closed.compareAndSet(false, true)) {
+        synchronized (closed) {
+            if (closed.get()) return;
+
+            if (!session.isOpen()) {
+                closed.set(true);
+                return;
+            }
+
             session.releaseObject(
                     RootCoreValue.objectRef(objectId, sessionId, typeName)
             );
+            closed.set(true);
         }
     }
 

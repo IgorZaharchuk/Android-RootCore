@@ -818,20 +818,10 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         throw new SecurityException("Object belongs to another session");
     }
 
-    ObjectEntry existing = objects.get(ref.objectId);
-    if (existing == null) {
-        throw new IllegalArgumentException("Unknown or released object ID");
-    }
-    if (!existing.type().getName().equals(ref.typeName)) {
-        throw new SecurityException("Object reference type does not match registry");
-    }
-
-    ObjectEntry removed = objects.remove(ref.objectId);
+    ObjectEntry removed = objects.release(ref.objectId, ref.typeName);
     if (removed == null) {
-        throw new IllegalArgumentException("Unknown or released object ID");
-    }
-    if (removed != existing) {
-        throw new IllegalStateException("Object registry changed during release");
+        // Repeated or already completed release is an idempotent no-op.
+        return com.rootcore.RootCoreValue.of(true);
     }
 
     if (removed.isClosing()) {
@@ -1517,6 +1507,23 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             if (entry != null) {
                 entry.releaseReference();
             }
+            return entry;
+        }
+
+        synchronized ObjectEntry release(String id, String typeName) {
+            if (closed || id == null) return null;
+
+            ObjectEntry entry = entries.get(id);
+            if (entry == null) return null;
+
+            if (!entry.type().getName().equals(typeName)) {
+                throw new SecurityException(
+                        "Object reference type does not match registry"
+                );
+            }
+
+            entries.remove(id);
+            entry.releaseReference();
             return entry;
         }
 

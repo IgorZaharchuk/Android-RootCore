@@ -53,6 +53,25 @@ public class ObjectRegistryTest {
     }
 
     @Test
+    public void repeatedReleaseIsIdempotentAndClosesExactlyOnce()
+            throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        CloseCounter instance = new CloseCounter();
+
+        RootCoreServer.ObjectEntry entry =
+                registry.register("only", new RootCoreServer.ObjectEntry(instance));
+
+        assertSame(entry, registry.release("only", CloseCounter.class.getName()));
+        assertTrue(entry.isClosing());
+
+        assertNull(registry.release("only", CloseCounter.class.getName()));
+
+        assertNull(entry.closeAndWait(2_000));
+        assertEquals(1, instance.closes.get());
+    }
+
+    @Test
     public void equalButDistinctInstancesHaveDifferentEntries() {
         RootCoreServer.ObjectRegistry registry =
                 new RootCoreServer.ObjectRegistry();
