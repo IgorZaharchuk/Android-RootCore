@@ -167,6 +167,81 @@ public class ObjectRegistryTest {
     }
 
     @Test
+    public void detachAllWaitsForActiveInvocationLeaseBeforeClosing()
+            throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        CloseCounter instance = new CloseCounter();
+
+        RootCoreServer.ObjectEntry entry =
+                registry.register("only", new RootCoreServer.ObjectEntry(instance));
+
+        entry.acquireLease();
+
+        List<RootCoreServer.ObjectEntry> detached = registry.detachAll();
+
+        assertEquals(1, detached.size());
+        assertSame(entry, detached.get(0));
+        assertTrue(entry.isClosing());
+
+        entry.requestClose();
+        assertFalse(instance.closeEntered.await(100, TimeUnit.MILLISECONDS));
+
+        entry.releaseLease();
+
+        assertTrue(instance.closeEntered.await(2, TimeUnit.SECONDS));
+        assertNull(entry.closeAndWait(2_000));
+        assertEquals(1, instance.closes.get());
+    }
+
+    @Test
+    public void concurrentCloseRequestsRunAutoCloseableExactlyOnce()
+            throws Exception {
+        CloseCounter instance = new CloseCounter();
+        RootCoreServer.ObjectEntry entry =
+                new RootCoreServer.ObjectEntry(instance);
+
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            List<Future<?>> requests = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                requests.add(executor.submit(() -> {
+                    start.await();
+                    entry.requestClose();
+                    return null;
+                }));
+            }
+
+            start.countDown();
+
+            for (Future<?> request : requests) {
+                request.get(5, TimeUnit.SECONDS);
+            }
+
+            assertNull(entry.closeAndWait(2_000));
+            assertEquals(1, instance.closes.get());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void closeFailureIsPreservedForAllWaiters() {
+        RuntimeException failure = new RuntimeException("close failed");
+        AutoCloseable instance = () -> {
+            throw failure;
+        };
+
+        RootCoreServer.ObjectEntry entry =
+                new RootCoreServer.ObjectEntry(instance);
+
+        assertSame(failure, entry.closeAndWait(2_000));
+        assertSame(failure, entry.closeAndWait(2_000));
+    }
+
+    @Test
     public void detachAllReturnsEachPhysicalInstanceOnlyOnce() {
         RootCoreServer.ObjectRegistry registry =
                 new RootCoreServer.ObjectRegistry();
