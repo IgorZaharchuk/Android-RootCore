@@ -348,6 +348,7 @@ public final class RootCoreSession implements AutoCloseable {
     private static final int BINDER_EXECUTOR_THREADS = 4;
     private static final int BINDER_EXECUTOR_QUEUE_CAPACITY = 64;
     private static final long BINDER_CALL_TIMEOUT_MS = 25_000L;
+    private static final long ROOT_PROCESS_REAPER_TIMEOUT_MS = 20_000L;
 
     public RootCoreResponse execute(RootCoreRequest request)
             throws RemoteException {
@@ -875,7 +876,7 @@ public final class RootCoreSession implements AutoCloseable {
 
         Thread processReaper = new Thread(() -> {
             try {
-                if (!rootProcess.waitFor(12, TimeUnit.SECONDS)) {
+                if (!rootProcess.waitFor(ROOT_PROCESS_REAPER_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                     android.util.Log.w(
                             "RootCore",
                             "Root process did not exit after session close; forcing termination"
