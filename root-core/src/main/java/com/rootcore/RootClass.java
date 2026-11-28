@@ -43,7 +43,7 @@ public final class RootClass<T> {
             throw new IllegalArgumentException("Field type is null");
         }
 
-        Object value = normalizeCharacter(
+        Object value = RootCoreTypes.normalizeCharacter(
                 session.decodeApiValue(
                         session.getStaticField(className, fieldName),
                         fieldType
@@ -53,7 +53,7 @@ public final class RootClass<T> {
 
         if (value == null) return null;
         if (fieldType == Object.class) return (R) value;
-        if (!box(fieldType).isInstance(value)) {
+        if (!RootCoreTypes.box(fieldType).isInstance(value)) {
             throw new RootCoreException(new RootCoreResponse.Error(
                     "TYPE_MISMATCH",
                     IllegalStateException.class.getName(),
@@ -117,13 +117,13 @@ public final class RootClass<T> {
                 arguments == null ? RootCoreArguments.empty() : arguments
         );
 
-        Object decoded = normalizeCharacter(
+        Object decoded = RootCoreTypes.normalizeCharacter(
                 session.decodeApiValue(result, returnType), returnType
         );
         if (decoded == null) return null;
         if (returnType == Object.class) return (R) decoded;
 
-        if (!box(returnType).isInstance(decoded)) {
+        if (!RootCoreTypes.box(returnType).isInstance(decoded)) {
             throw new RootCoreException(new RootCoreResponse.Error(
                     "TYPE_MISMATCH",
                     IllegalStateException.class.getName(),
@@ -164,27 +164,5 @@ public final class RootClass<T> {
         return new RootObject<>(session, result);
     }
 
-    private static Object normalizeCharacter(
-            Object value, Class<?> expectedType
-    ) {
-        if ((expectedType == char.class || expectedType == Character.class)
-                && value instanceof String) {
-            String text = (String) value;
-            if (text.length() == 1) return text.charAt(0);
-        }
-        return value;
-    }
 
-    private static Class<?> box(Class<?> type) {
-        if (!type.isPrimitive()) return type;
-        if (type == boolean.class) return Boolean.class;
-        if (type == byte.class) return Byte.class;
-        if (type == short.class) return Short.class;
-        if (type == int.class) return Integer.class;
-        if (type == long.class) return Long.class;
-        if (type == float.class) return Float.class;
-        if (type == double.class) return Double.class;
-        if (type == char.class) return Character.class;
-        return type;
-    }
 }

@@ -1617,25 +1617,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
         }
 
-        Object readField(java.lang.reflect.Field field) throws Throwable {
-            beginInvocation();
-            try {
-                return field.get(instance);
-            } finally {
-                endInvocation();
-            }
-        }
-
-        void writeField(java.lang.reflect.Field field, Object value)
-                throws Throwable {
-            beginInvocation();
-            try {
-                field.set(instance, value);
-            } finally {
-                endInvocation();
-            }
-        }
-
         private synchronized void beginInvocation() {
             if (closing) {
                 throw new IllegalStateException(
