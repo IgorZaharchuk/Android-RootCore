@@ -23,7 +23,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import com.rootcore.RootCorePolicy;
 import com.rootcore.ipc.IRootCoreManager;
@@ -44,8 +43,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     private final ObjectRegistry objects = new ObjectRegistry();
     private final ThreadLocal<List<RegisteredObject>> operationObjects =
             new ThreadLocal<>();
-    private final AtomicInteger activeOperations = new AtomicInteger(0);
-    private final Object operationLock = new Object();
+    private final OperationGate operationGate = new OperationGate();
     private static final int MAX_CONCURRENT_OPERATIONS = 16;
 
     private IBinder clientToken;
@@ -192,20 +190,19 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
             enforceTypedOperationPermission(operation);
 
-            synchronized (operationLock) {
-                if (closed) {
-                    throw new IllegalStateException(
-                            "Root Core session is closing"
-                    );
-                }
-                if (activeOperations.get() >= MAX_CONCURRENT_OPERATIONS) {
-                    throw new ResourceLimitException(
-                            "Concurrent RootCore operation limit reached"
-                    );
-                }
-                activeOperations.incrementAndGet();
-                slotAcquired = true;
+            int admission = operationGate.tryAcquire(MAX_CONCURRENT_OPERATIONS);
+
+            if (admission == OperationGate.CLOSED) {
+                throw new IllegalStateException(
+                        "Root Core session is closing"
+                );
             }
+            if (admission == OperationGate.LIMIT_REACHED) {
+                throw new ResourceLimitException(
+                        "Concurrent RootCore operation limit reached"
+                );
+            }
+            slotAcquired = true;
 
             com.rootcore.RootCoreValue result =
                     RootCoreDispatcher.dispatch(this, request);
@@ -246,7 +243,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
         } finally {
             operationObjects.remove();
-            if (slotAcquired) activeOperations.decrementAndGet();
+            if (slotAcquired) operationGate.release();
         }
     }
 
@@ -1683,10 +1680,8 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     private synchronized void shutdown() {
-        synchronized (operationLock) {
-            if (closed) return;
-            closed = true;
-        }
+        if (!operationGate.closeAdmission()) return;
+        closed = true;
 
         handler.removeCallbacks(idleShutdown);
 
@@ -1709,14 +1704,14 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             long operationDeadline = System.nanoTime()
                     + RELEASE_CLOSE_TIMEOUT_MS * 1_000_000L;
 
-            while (activeOperations.get() > 0) {
+            while (operationGate.activeCount() > 0) {
                 long remainingNanos =
                         operationDeadline - System.nanoTime();
                 if (remainingNanos <= 0L) {
                     android.util.Log.w(
                             TAG,
                             "Shutdown deadline reached with active operations="
-                                    + activeOperations.get()
+                                    + operationGate.activeCount()
                     );
                     break;
                 }
