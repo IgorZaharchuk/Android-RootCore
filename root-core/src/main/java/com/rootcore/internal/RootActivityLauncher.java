@@ -184,7 +184,8 @@ final class RootActivityLauncher {
 
             android.util.Log.i(TAG,
                     "am start finished: exitCode=" + exitCode
-                            + ", output=" + output);
+                            + ", component="
+                            + intent.getComponent().flattenToShortString());
 
             if (exitCode != 0) {
                 throw new IllegalStateException(

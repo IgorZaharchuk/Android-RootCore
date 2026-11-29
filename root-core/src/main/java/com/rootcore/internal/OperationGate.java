@@ -26,6 +26,12 @@ final class OperationGate {
         return true;
     }
 
+    synchronized boolean closeAdmissionIfIdle() {
+        if (closed || activeOperations != 0) return false;
+        closed = true;
+        return true;
+    }
+
     synchronized void release() {
         if (activeOperations <= 0) {
             throw new IllegalStateException(

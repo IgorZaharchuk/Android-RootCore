@@ -53,7 +53,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     private volatile boolean connected;
     private volatile boolean closed;
 
-    private final Runnable idleShutdown = this::shutdown;
+    private final Runnable idleShutdown = this::shutdownIfIdle;
 
     public RootCoreServer(
             Context context,
@@ -104,6 +104,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     @Override
     public int ping() {
         enforceClient();
+        touch();
         return Process.myUid();
     }
 
@@ -140,7 +141,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         deathRecipient = this::onClientDied;
         clientToken.linkToDeath(deathRecipient, 0);
         connected = true;
-        handler.removeCallbacks(idleShutdown);
+        touch();
 
         android.util.Log.i(TAG, "Client connected; callback peer UID=0");
     }
@@ -205,6 +206,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 );
             }
             slotAcquired = true;
+            touch();
 
             com.rootcore.RootCoreValue result =
                     RootCoreDispatcher.dispatch(this, request);
@@ -251,7 +253,10 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
         } finally {
             operationObjects.remove();
-            if (slotAcquired) operationGate.release();
+            if (slotAcquired) {
+                operationGate.release();
+                touch();
+            }
         }
     }
 
@@ -1872,6 +1877,13 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
     }
 
+    private void touch() {
+        handler.removeCallbacks(idleShutdown);
+        if (!closed) {
+            handler.postDelayed(idleShutdown, IDLE_TIMEOUT_MS);
+        }
+    }
+
     private void onClientDied() {
         handler.post(() -> {
             android.util.Log.w(TAG, "Client Binder died");
@@ -1881,6 +1893,21 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
     private synchronized void shutdown() {
         if (!operationGate.closeAdmission()) return;
+        beginShutdown();
+    }
+
+    private synchronized void shutdownIfIdle() {
+        if (!operationGate.closeAdmissionIfIdle()) {
+            if (!closed) {
+                handler.postDelayed(idleShutdown, 1_000L);
+            }
+            return;
+        }
+        beginShutdown();
+    }
+
+    private void beginShutdown() {
+        if (closed) return;
         closed = true;
 
         handler.removeCallbacks(idleShutdown);

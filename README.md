@@ -38,6 +38,40 @@ It executes explicitly requested operations that pass the supplied policy.
 RootCore requests. It is not a sandbox for the client application. Code that
 the client deliberately executes with root privileges runs with UID 0.
 
+## Security model
+
+RootCore authorizes access to its own typed request interface. It does not
+sandbox Java code that runs inside the privileged root process.
+
+| Granted capability | Consequence under UID 0 |
+|---|---|
+| `QUERY_PROVIDER` + provider authority | Query that provider from the root process |
+| `LAUNCH_ACTIVITY` + exact Activity rule | Launch only the configured component, action, flags and extras |
+| `CREATE_OBJECT` | Execute constructors of client-supplied classes |
+| `INVOKE_METHOD` / `INVOKE_STATIC_METHOD` | Execute client-supplied instance or static methods |
+| `GET_*` / `SET_*` | Read or modify permitted fields; class initialization may execute code |
+| `RELEASE_OBJECT` | Release object references; `AutoCloseable.close()` may execute client code |
+
+Object creation, reflection and object cleanup can execute code from the
+client application's ClassLoader with root privileges. A policy restricting
+which RootCore operations are accepted is not a security boundary around
+that code.
+
+### Recommended minimal Provider policy
+
+For an application that only needs to query one Samsung Provider:
+
+    RootCorePolicy policy = RootCorePolicy.builder()
+        .allowQueryProvider()
+        .allowProviderAuthority(
+            "com.samsung.android.app.routines.externalprovider")
+        .allowUriExtension()
+        .build();
+
+Do not grant object creation, reflection or field access unless the
+application intentionally needs client code to execute with UID 0.
+Grant only the operations, authorities and Activity rules that are required.
+
 ## Protocol
 
 Protocol version 2 defines the following 11 operations:

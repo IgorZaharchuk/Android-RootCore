@@ -508,6 +508,24 @@ public final class MainActivity extends Activity {
         });
 
 
+        run("Idle session shuts down after inactivity", () -> {
+            RootCoreSession idle = RootCore.open(
+                    getApplicationContext(), fullPolicy, 30_000L
+            );
+            try {
+                check("idle session initially connected", idle.isConnected());
+                check("idle root process initially alive",
+                        idle.isRootProcessAlive());
+                check("idle root process terminates",
+                        idle.awaitTermination(22_000L));
+                check("idle session reports disconnected",
+                        !idle.isConnected());
+            } finally {
+                idle.close();
+                idle.awaitTermination(25_000L);
+            }
+        });
+
         run("External Provider query transfers typed cells and BLOB", () -> {
             final String authority = "com.rootcore.smoketest.fixture";
             final String uri = "content://" + authority + "/items";
