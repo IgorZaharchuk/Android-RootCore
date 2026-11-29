@@ -436,8 +436,72 @@ public final class MainActivity extends Activity {
             }
         });
 
-        skip("Forced Binder death and recovery",
-                "Requires a separately controlled process-kill scenario");
+        run("Forced Binder death closes the session", () -> {
+            RootCoreSession dying = RootCore.open(
+                    getApplicationContext(), fullPolicy, 30_000L
+            );
+            try {
+                check("test session connected", dying.isConnected());
+                RootObject<SmokeFixture> killer =
+                        dying.createObject(SmokeFixture.class);
+
+                try {
+                    killer.invoke(
+                            "killRootProcess",
+                            Void.class,
+                            RootCoreArguments.empty()
+                    );
+                    throw new AssertionError(
+                            "Root process survived the kill request"
+                    );
+                } catch (android.os.RemoteException expected) {
+                    check("in-flight Binder call fails after server death", true);
+                }
+
+                check("root process exits after Binder death",
+                        dying.awaitTermination(15_000L));
+                check("session reports disconnected", !dying.isConnected());
+
+                boolean closedByDeathRecipient = false;
+                long deadline = System.nanoTime()
+                        + TimeUnit.SECONDS.toNanos(5);
+
+                while (System.nanoTime() < deadline) {
+                    try {
+                        dying.createObject(SmokeFixture.class);
+                        throw new AssertionError(
+                                "Session accepted a call after Binder death"
+                        );
+                    } catch (IllegalStateException expected) {
+                        closedByDeathRecipient = true;
+                        break;
+                    } catch (android.os.RemoteException expected) {
+                        Thread.sleep(25L);
+                    }
+                }
+
+                check("Binder death closes client session",
+                        closedByDeathRecipient);
+            } finally {
+                dying.close();
+                dying.awaitTermination(25_000L);
+            }
+        });
+
+        run("Open a fresh session after Binder death", () -> {
+            RootCoreSession recovered = RootCore.open(
+                    getApplicationContext(), fullPolicy, 30_000L
+            );
+            try {
+                check("recovered session UID", recovered.ping() == 0);
+                check("recovered session connected", recovered.isConnected());
+            } finally {
+                recovered.close();
+                check("recovered root process terminated",
+                        recovered.awaitTermination(25_000L));
+            }
+        });
+
         skip("Provider query and Activity launch",
                 "Requires explicit device-side provider/activity fixtures and policy rules");
     }

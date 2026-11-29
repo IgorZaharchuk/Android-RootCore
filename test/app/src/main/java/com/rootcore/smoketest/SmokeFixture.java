@@ -81,6 +81,10 @@ public final class SmokeFixture {
         throw new IllegalStateException("Expected smoke-test exception");
     }
 
+    public void killRootProcess() {
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     public static int staticAdd(int first, int second) {
         return first + second;
     }
