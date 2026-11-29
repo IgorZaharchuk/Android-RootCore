@@ -1,0 +1,99 @@
+package com.rootcore.smoketest;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public final class SmokeFixture {
+    public int counter;
+    public String label;
+    public Child child;
+    public static int staticCounter = 17;
+    public static String staticLabel = "rootcore";
+
+    public SmokeFixture() {
+        this(1);
+    }
+
+    public SmokeFixture(int initial) {
+        counter = initial;
+        label = "fixture";
+    }
+
+    public int add(int value) {
+        counter += value;
+        return counter;
+    }
+
+    public int sum(int first, int second) {
+        return first + second;
+    }
+
+    public String overload(String value) {
+        return "string:" + value;
+    }
+
+    public String overload(int value) {
+        return "int:" + value;
+    }
+
+    public String echo(String value) {
+        return value;
+    }
+
+    public String[] echoArray(String[] value) {
+        return value;
+    }
+
+    public byte[] echoBytes(byte[] value) {
+        return value;
+    }
+
+    public List<String> echoList(List<String> value) {
+        return value;
+    }
+
+    public Set<String> echoSet(Set<String> value) {
+        return value;
+    }
+
+    public Map<String, Object> echoMap(Map<String, Object> value) {
+        return value;
+    }
+
+    public Child createChild(String name) {
+        child = new Child(name);
+        return child;
+    }
+
+    public void attachChild(Child value) {
+        child = value;
+    }
+
+    public Child getChild() {
+        return child;
+    }
+
+    public void failDeliberately() {
+        throw new IllegalStateException("Expected smoke-test exception");
+    }
+
+    public static int staticAdd(int first, int second) {
+        return first + second;
+    }
+
+    public static final class Child {
+        public String name;
+
+        public Child(String name) {
+            this.name = name;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+}

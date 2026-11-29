@@ -15,8 +15,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.rootcore.RootCore;
+import com.rootcore.RootCoreArguments;
+import com.rootcore.RootCoreException;
 import com.rootcore.RootCorePolicy;
 import com.rootcore.RootCoreSession;
+import com.rootcore.RootClass;
+import com.rootcore.RootObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -25,10 +29,20 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class MainActivity extends Activity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -36,9 +50,16 @@ public final class MainActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private TextView logView;
-    private Button openButton;
-    private Button closeButton;
+    private Button runButton;
     private volatile RootCoreSession session;
+    private volatile boolean running;
+    private int passed;
+    private int failed;
+    private int skipped;
+
+    private interface Test {
+        void run() throws Exception;
+    }
 
     private File logFile() {
         return new File(getFilesDir(), "rootcore-smoke-test.log");
@@ -53,18 +74,13 @@ public final class MainActivity extends Activity {
         content.setPadding(24, 24, 24, 24);
 
         TextView title = new TextView(this);
-        title.setText("RootCore Smoke Test");
+        title.setText("RootCore Device Test Suite");
         title.setTextSize(22);
         content.addView(title);
 
-        openButton = new Button(this);
-        openButton.setText("Open RootCore session");
-        content.addView(openButton);
-
-        closeButton = new Button(this);
-        closeButton.setText("Close session");
-        closeButton.setEnabled(false);
-        content.addView(closeButton);
+        runButton = new Button(this);
+        runButton.setText("Run all tests");
+        content.addView(runButton);
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -91,12 +107,11 @@ public final class MainActivity extends Activity {
 
         setContentView(content);
 
-        openButton.setOnClickListener(v -> openSession());
-        closeButton.setOnClickListener(v -> closeSession());
+        runButton.setOnClickListener(v -> runSuite());
         copyButton.setOnClickListener(v -> copyLog());
         shareButton.setOnClickListener(v -> shareLog());
 
-        append("Ready. Root access is requested only when opening a session.");
+        append("Ready. Root access is requested only when the test suite starts.");
     }
 
     private String readExistingLog() {
@@ -112,61 +127,367 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void openSession() {
-        openButton.setEnabled(false);
-        append("Opening RootCore session...");
-
+    private void runSuite() {
+        if (running) return;
+        running = true;
+        runButton.setEnabled(false);
+        passed = failed = skipped = 0;
+        append("========================================");
+        append("ROOTCORE DEVICE TEST SUITE START");
         executor.execute(() -> {
             try {
-                RootCoreSession opened = RootCore.open(
-                        getApplicationContext(),
-                        RootCorePolicy.denyAll(),
-                        30_000L
-                );
-
-                int uid = opened.ping();
-                if (uid != 0) {
-                    opened.close();
-                    throw new SecurityException("Expected root UID 0, got " + uid);
-                }
-
-                session = opened;
-                mainHandler.post(() -> {
-                    append("PASS: Binder connected");
-                    append("PASS: root process UID = " + uid);
-                    closeButton.setEnabled(true);
-                    openButton.setEnabled(false);
-                });
+                runAll();
             } catch (Throwable error) {
+                recordFailure("Suite infrastructure", error);
+            } finally {
+                RootCoreSession current = session;
+                session = null;
+                if (current != null) {
+                    try {
+                        current.close();
+                        boolean terminated = current.awaitTermination(25_000L);
+                        record(terminated, "Root process terminates after close",
+                                "Root process did not terminate within timeout");
+                    } catch (Throwable error) {
+                        recordFailure("Final session cleanup", error);
+                    }
+                }
+                append("========================================");
+                append("SUITE RESULT: PASS=" + passed
+                        + " FAIL=" + failed + " SKIP=" + skipped);
                 mainHandler.post(() -> {
-                    appendError("FAIL opening RootCore session", error);
-                    openButton.setEnabled(true);
+                    running = false;
+                    runButton.setEnabled(true);
                 });
             }
         });
     }
 
-    private void closeSession() {
-        closeButton.setEnabled(false);
-        append("Closing session...");
+    private void runAll() throws Exception {
+        RootCorePolicy fullPolicy = RootCorePolicy.builder()
+                .allowCreateObject()
+                .allowInvokeMethod()
+                .allowInvokeStaticMethod()
+                .allowReleaseObject()
+                .allowGetField()
+                .allowSetField()
+                .allowGetStaticField()
+                .allowSetStaticField()
+                .build();
 
-        executor.execute(() -> {
-            RootCoreSession current = session;
-            session = null;
+        RootCoreSession opened = RootCore.open(
+                getApplicationContext(), fullPolicy, 30_000L
+        );
+        session = opened;
 
+        check("Binder connected", opened.isConnected());
+        check("Root process alive", opened.isRootProcessAlive());
+        check("Root UID is zero", opened.ping() == 0);
+
+        run("Deny-all policy blocks object creation", () -> {
+            RootCoreSession denied = RootCore.open(
+                    getApplicationContext(), RootCorePolicy.denyAll(), 30_000L
+            );
             try {
-                if (current != null) current.close();
-                mainHandler.post(() -> {
-                    append("PASS: session closed");
-                    openButton.setEnabled(true);
-                });
-            } catch (Throwable error) {
-                mainHandler.post(() -> {
-                    appendError("FAIL closing session", error);
-                    openButton.setEnabled(true);
-                });
+                expectRootCoreFailure(
+                        () -> denied.createObject(SmokeFixture.class),
+                        "CREATE_OBJECT"
+                );
+            } finally {
+                denied.close();
+                denied.awaitTermination(25_000L);
             }
         });
+
+        run("Policy blocks ungranted method invocation", () -> {
+            RootCorePolicy restricted = RootCorePolicy.builder()
+                    .allowCreateObject()
+                    .build();
+            RootCoreSession limited = RootCore.open(
+                    getApplicationContext(), restricted, 30_000L
+            );
+            try {
+                RootObject<SmokeFixture> object =
+                        limited.createObject(SmokeFixture.class);
+                expectRootCoreFailure(
+                        () -> object.invoke(
+                                "sum", Integer.class,
+                                RootCoreArguments.builder()
+                                        .add(int.class, 1)
+                                        .add(int.class, 2).build()
+                        ),
+                        "INVOKE_METHOD"
+                );
+            } finally {
+                limited.close();
+                limited.awaitTermination(25_000L);
+            }
+        });
+
+        RootObject<SmokeFixture> object = null;
+        try {
+            object = opened.createObject(
+                    SmokeFixture.class,
+                    RootCoreArguments.builder().add(int.class, 10).build()
+            );
+
+            RootObject<SmokeFixture> tested = object;
+            run("Create object with typed constructor arguments", () ->
+                    check("constructor field", tested.getField(
+                            "counter", Integer.class) == 10));
+
+            run("Read and write instance fields", () -> {
+                tested.setField("counter", 41);
+                check("instance field round trip",
+                        tested.getField("counter", Integer.class) == 41);
+                tested.setField("label", "updated");
+                check("string field round trip",
+                        "updated".equals(tested.getField("label", String.class)));
+            });
+
+            run("Invoke instance methods and overloads", () -> {
+                check("primitive return",
+                        tested.invoke("sum", Integer.class,
+                                RootCoreArguments.builder()
+                                        .add(int.class, 4)
+                                        .add(int.class, 9).build()) == 13);
+                check("string overload",
+                        "string:x".equals(tested.invoke(
+                                "overload", String.class,
+                                RootCoreArguments.builder()
+                                        .add(String.class, "x").build())));
+                check("integer overload",
+                        "int:7".equals(tested.invoke(
+                                "overload", String.class,
+                                RootCoreArguments.builder()
+                                        .add(int.class, 7).build())));
+            });
+
+            run("Read and write static fields and invoke static method", () -> {
+                RootClass<SmokeFixture> type = opened.getClass(SmokeFixture.class);
+                type.setStaticField("staticCounter", 29);
+                check("static integer field",
+                        type.getStaticField("staticCounter", Integer.class) == 29);
+                type.setStaticField("staticLabel", "changed");
+                check("static string field",
+                        "changed".equals(type.getStaticField(
+                                "staticLabel", String.class)));
+                check("static method",
+                        type.invokeStatic("staticAdd", Integer.class,
+                                RootCoreArguments.builder()
+                                        .add(int.class, 20)
+                                        .add(int.class, 22).build()) == 42);
+            });
+
+            run("Transfer scalar and array values", () -> {
+                check("nullable string",
+                        tested.invoke("echo", String.class,
+                                RootCoreArguments.builder()
+                                        .add(String.class, null).build()) == null);
+                String[] array = tested.invoke(
+                        "echoArray", String[].class,
+                        RootCoreArguments.builder()
+                                .add(String[].class, new String[]{"a", "b", "c"})
+                                .build());
+                check("string array", Arrays.equals(
+                        new String[]{"a", "b", "c"}, array));
+
+                byte[] bytes = new byte[]{0, 1, 2, 127, -1};
+                check("byte array", Arrays.equals(bytes, tested.invoke(
+                        "echoBytes", byte[].class,
+                        RootCoreArguments.builder()
+                                .add(byte[].class, bytes).build())));
+            });
+
+            run("Transfer list, set and map values", () -> {
+                List<String> list = new ArrayList<>(Arrays.asList("one", "two"));
+                Object listResult = tested.invoke(
+                        "echoList", Object.class,
+                        RootCoreArguments.builder().add(List.class, list).build());
+                check("list contents", list.equals(listResult));
+
+                Set<String> set = new LinkedHashSet<>(Arrays.asList("red", "blue"));
+                Object setResult = tested.invoke(
+                        "echoSet", Object.class,
+                        RootCoreArguments.builder().add(Set.class, set).build());
+                check("set contents", set.equals(setResult));
+
+                Map<String, Object> map = new LinkedHashMap<>();
+                map.put("text", "value");
+                map.put("number", 23);
+                Object mapResult = tested.invoke(
+                        "echoMap", Object.class,
+                        RootCoreArguments.builder().add(Map.class, map).build());
+                check("map contents", map.equals(mapResult));
+            });
+
+            run("Create, return, pass and retrieve remote object references", () -> {
+                RootObject<SmokeFixture.Child> child = tested.invokeObject(
+                        "createChild",
+                        RootCoreArguments.builder()
+                                .add(String.class, "nested-child").build());
+                check("returned object handle", child != null);
+                check("child field", "nested-child".equals(
+                        child.getField("name", String.class)));
+
+                tested.invoke("attachChild", Void.class,
+                        RootCoreArguments.builder()
+                                .add(SmokeFixture.Child.class, child).build());
+
+                RootObject<SmokeFixture.Child> fetched =
+                        tested.getObjectField("child");
+                check("retrieved object handle", fetched != null);
+                check("retrieved object value", "nested-child".equals(
+                        fetched.invoke("getName", String.class,
+                                RootCoreArguments.empty())));
+
+                fetched.close();
+                child.close();
+            });
+
+            run("Remote exception is returned to client", () -> {
+                try {
+                    tested.invoke("failDeliberately", Void.class,
+                            RootCoreArguments.empty());
+                    throw new AssertionError("Expected remote exception");
+                } catch (RootCoreException expected) {
+                    check("remote exception has operation",
+                            "INVOKE_METHOD".equals(expected.getOperation()));
+                }
+            });
+
+            run("Concurrent Binder method calls", () -> {
+                int count = 12;
+                ExecutorService pool = Executors.newFixedThreadPool(4);
+                CountDownLatch start = new CountDownLatch(1);
+                CountDownLatch done = new CountDownLatch(count);
+                AtomicInteger errors = new AtomicInteger();
+
+                for (int i = 0; i < count; i++) {
+                    final int value = i;
+                    pool.execute(() -> {
+                        try {
+                            start.await();
+                            Integer result = tested.invoke(
+                                    "sum", Integer.class,
+                                    RootCoreArguments.builder()
+                                            .add(int.class, value)
+                                            .add(int.class, 100).build());
+                            if (result != value + 100) errors.incrementAndGet();
+                        } catch (Throwable error) {
+                            errors.incrementAndGet();
+                            append("Concurrent call error: " + error);
+                        } finally {
+                            done.countDown();
+                        }
+                    });
+                }
+
+                start.countDown();
+                boolean completed = done.await(35, TimeUnit.SECONDS);
+                pool.shutdownNow();
+                check("all concurrent calls completed", completed);
+                check("all concurrent results correct", errors.get() == 0);
+            });
+
+            run("Object release and local closed-state enforcement", () -> {
+                tested.close();
+                check("object reports closed", tested.isClosed());
+                tested.close();
+                try {
+                    tested.getField("counter", Integer.class);
+                    throw new AssertionError("Closed object accepted a call");
+                } catch (IllegalStateException expected) {
+                    check("closed handle rejects calls", true);
+                }
+            });
+        } finally {
+            if (object != null && !object.isClosed()) {
+                try {
+                    object.close();
+                } catch (Throwable error) {
+                    append("Cleanup warning: " + error);
+                }
+            }
+        }
+
+        run("Session state before close", () -> {
+            check("session connected", opened.isConnected());
+            check("root process alive", opened.isRootProcessAlive());
+        });
+
+        opened.close();
+        boolean terminated = opened.awaitTermination(25_000L);
+        session = null;
+        record(terminated, "Session close terminates root process",
+                "Root process did not terminate within timeout");
+
+        run("Reopen a fresh session after close", () -> {
+            RootCoreSession second = RootCore.open(
+                    getApplicationContext(), fullPolicy, 30_000L
+            );
+            try {
+                check("second session UID", second.ping() == 0);
+                check("second session connected", second.isConnected());
+            } finally {
+                second.close();
+                check("second root process terminated",
+                        second.awaitTermination(25_000L));
+            }
+        });
+
+        skip("Forced Binder death and recovery",
+                "Requires a separately controlled process-kill scenario");
+        skip("Provider query and Activity launch",
+                "Requires explicit device-side provider/activity fixtures and policy rules");
+    }
+
+    private void run(String name, Test test) {
+        append("TEST: " + name);
+        try {
+            test.run();
+            passed++;
+            append("PASS: " + name);
+        } catch (Throwable error) {
+            failed++;
+            appendError("FAIL: " + name, error);
+        }
+    }
+
+    private void check(String name, boolean condition) {
+        if (!condition) throw new AssertionError(name + " failed");
+        append("  PASS: " + name);
+    }
+
+    private void record(boolean ok, String name, String failure) {
+        if (ok) {
+            passed++;
+            append("PASS: " + name);
+        } else {
+            failed++;
+            append("FAIL: " + name + " — " + failure);
+        }
+    }
+
+    private void skip(String name, String reason) {
+        skipped++;
+        append("SKIP: " + name + " — " + reason);
+    }
+
+    private void expectRootCoreFailure(Test action, String operation)
+            throws Exception {
+        try {
+            action.run();
+            throw new AssertionError("Expected RootCoreException for " + operation);
+        } catch (RootCoreException expected) {
+            check("denied operation identified: " + operation,
+                    operation.equals(expected.getOperation()));
+        }
+    }
+
+    private void recordFailure(String name, Throwable error) {
+        failed++;
+        appendError("FAIL: " + name, error);
     }
 
     private void append(String message) {
@@ -176,12 +497,15 @@ public final class MainActivity extends Activity {
         String line = time + "  " + message + "\n";
 
         mainHandler.post(() -> {
-            logView.append(line);
-            logView.post(() -> {
-                if (logView.getParent() instanceof ScrollView) {
-                    ((ScrollView) logView.getParent()).fullScroll(ViewGroup.FOCUS_DOWN);
-                }
-            });
+            if (logView != null) {
+                logView.append(line);
+                logView.post(() -> {
+                    if (logView.getParent() instanceof ScrollView) {
+                        ((ScrollView) logView.getParent())
+                                .fullScroll(ViewGroup.FOCUS_DOWN);
+                    }
+                });
+            }
         });
 
         logExecutor.execute(() -> {
@@ -208,7 +532,7 @@ public final class MainActivity extends Activity {
                 ClipboardManager clipboard = (ClipboardManager)
                         getSystemService(CLIPBOARD_SERVICE);
                 clipboard.setPrimaryClip(ClipData.newPlainText(
-                        "RootCore Smoke Test log", content
+                        "RootCore Device Test log", content
                 ));
                 Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
             });
@@ -221,7 +545,7 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> {
                 Intent send = new Intent(Intent.ACTION_SEND);
                 send.setType("text/plain");
-                send.putExtra(Intent.EXTRA_SUBJECT, "RootCore Smoke Test log");
+                send.putExtra(Intent.EXTRA_SUBJECT, "RootCore Device Test log");
                 send.putExtra(Intent.EXTRA_TEXT, content);
                 startActivity(Intent.createChooser(send, "Share RootCore log"));
             });
@@ -232,7 +556,6 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         RootCoreSession current = session;
         session = null;
-
         executor.execute(() -> {
             if (current != null) current.close();
         });
