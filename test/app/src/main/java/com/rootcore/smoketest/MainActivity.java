@@ -390,6 +390,278 @@ public final class MainActivity extends Activity {
                                         .add(int.class, 7).build())));
             });
 
+
+            run("Inherited class and interface method resolution", () -> {
+                RootObject<SmokeFixture.DerivedFixture> derived =
+                        opened.createObject(SmokeFixture.DerivedFixture.class);
+                RootObject<SmokeFixture.InterfaceFixture> interfaceObject =
+                        opened.createObject(SmokeFixture.InterfaceFixture.class);
+
+                try {
+                    check("inherited superclass field",
+                            "base-value".equals(
+                                    derived.getField("baseField", String.class)));
+
+                    check("subclass field takes precedence",
+                            "derived-shadow".equals(
+                                    derived.getField("shadowedField", String.class)));
+
+                    check("inherited superclass method",
+                            "base:value".equals(derived.invoke(
+                                    "inheritedMethod",
+                                    String.class,
+                                    RootCoreArguments.builder()
+                                            .add(String.class, "value")
+                                            .build())));
+
+                    check("most specific inherited interface default method",
+                            "child-default".equals(interfaceObject.invoke(
+                                    "interfaceValue",
+                                    String.class,
+                                    RootCoreArguments.empty())));
+                } finally {
+                    derived.close();
+                    interfaceObject.close();
+                }
+            });
+
+            run("Client class initialization and constructor execute as root", () -> {
+                RootObject<SmokeFixture.RootExecutionFixture> object =
+                        opened.createObject(
+                                SmokeFixture.RootExecutionFixture.class);
+
+                try {
+                    RootClass<SmokeFixture.RootExecutionFixture> type =
+                            opened.getClass(
+                                    SmokeFixture.RootExecutionFixture.class);
+
+                    check("class initializer ran with UID 0",
+                            type.getStaticField(
+                                    "initializerUid", Integer.class) == 0);
+
+                    check("constructor ran with UID 0",
+                            object.getField(
+                                    "constructorUid", Integer.class) == 0);
+
+                } finally {
+                    object.close();
+                }
+            });
+
+            run("Reflection rejects implicit numeric conversion", () -> {
+                expectRootCoreFailure(
+                        () -> tested.invoke(
+                                "sum",
+                                Integer.class,
+                                RootCoreArguments.builder()
+                                        .add(int.class, 4L)
+                                        .add(int.class, 5L)
+                                        .build()),
+                        "INVALID_ARGUMENT",
+                        "INVOKE_METHOD");
+
+            });
+
+            run("Object base methods are not exposed", () -> {
+                expectRootCoreFailure(
+                        () -> tested.invoke(
+                                "toString",
+                                String.class,
+                                RootCoreArguments.empty()),
+                        "PERMISSION_DENIED",
+                        "INVOKE_METHOD");
+
+                expectRootCoreFailure(
+                        () -> tested.invoke(
+                                "hashCode",
+                                Integer.class,
+                                RootCoreArguments.empty()),
+                        "PERMISSION_DENIED",
+                        "INVOKE_METHOD");
+            });
+
+            run("Static member operations require separate policy grants", () -> {
+                RootCorePolicy restricted = RootCorePolicy.builder()
+                        .allowCreateObject()
+                        .allowInvokeMethod()
+                        .allowReleaseObject()
+                        .allowGetField()
+                        .allowSetField()
+                        .build();
+
+                RootCoreSession target = RootCore.open(
+                        getApplicationContext(), restricted, 30_000L);
+
+                final RootObject<SmokeFixture> object =
+                        target.createObject(SmokeFixture.class);
+
+                try {
+                    RootClass<SmokeFixture> type =
+                            target.getClass(SmokeFixture.class);
+
+                    expectRootCoreFailure(
+                            () -> type.invokeStatic(
+                                    "staticAdd",
+                                    Integer.class,
+                                    RootCoreArguments.builder()
+                                            .add(int.class, 1)
+                                            .add(int.class, 2)
+                                            .build()),
+                            "PERMISSION_DENIED",
+                            "INVOKE_STATIC_METHOD");
+
+                    expectRootCoreFailure(
+                            () -> type.getStaticField(
+                                    "staticCounter", Integer.class),
+                            "PERMISSION_DENIED",
+                            "GET_STATIC_FIELD");
+
+                    expectRootCoreFailure(
+                            () -> type.setStaticField("staticCounter", 99),
+                            "PERMISSION_DENIED",
+                            "SET_STATIC_FIELD");
+
+                    expectRootCoreFailure(
+                            () -> object.getField(
+                                    "staticCounter", Integer.class),
+                            "INVALID_ARGUMENT",
+                            "GET_FIELD");
+
+                    expectRootCoreFailure(
+                            () -> object.setField("staticCounter", 99),
+                            "INVALID_ARGUMENT",
+                            "SET_FIELD");
+                } finally {
+                    if (object != null) {
+                        object.close();
+                    }
+                    target.close();
+                    check("Restricted static-policy session terminates",
+                            target.awaitTermination(25_000L));
+                }
+            });
+
+            run("AutoCloseable lifecycle honors aliases and active calls", () -> {
+                RootClass<SmokeFixture.CloseableFixture> type =
+                        opened.getClass(SmokeFixture.CloseableFixture.class);
+
+                type.invokeStatic(
+                        "resetProbe", Void.class, RootCoreArguments.empty());
+
+                RootObject<SmokeFixture.CloseableFixture> first =
+                        opened.createObject(SmokeFixture.CloseableFixture.class);
+                RootObject<SmokeFixture.CloseableFixture> alias = null;
+
+                try {
+                    alias = first.invokeObject(
+                            "self", RootCoreArguments.empty());
+
+                    check("second handle references same physical object",
+                            alias != null);
+
+                    first.close();
+
+                    check("first release does not close shared object",
+                            type.invokeStatic(
+                                    "getCloseCount",
+                                    Integer.class,
+                                    RootCoreArguments.empty()) == 0);
+
+                    check("remaining alias remains usable",
+                            alias.invoke(
+                                    "isUsable",
+                                    Boolean.class,
+                                    RootCoreArguments.empty()));
+
+                    alias.close();
+
+                    check("shared AutoCloseable closes exactly once",
+                            type.invokeStatic(
+                                    "getCloseCount",
+                                    Integer.class,
+                                    RootCoreArguments.empty()) == 1);
+                } finally {
+                    first.close();
+                    if (alias != null) {
+                        alias.close();
+                    }
+                }
+
+                type.invokeStatic(
+                        "resetProbe", Void.class, RootCoreArguments.empty());
+
+                RootObject<SmokeFixture.CloseableFixture> active =
+                        opened.createObject(SmokeFixture.CloseableFixture.class);
+
+                AtomicInteger invocationErrors = new AtomicInteger();
+
+                Thread invocation = new Thread(() -> {
+                    try {
+                        active.invoke(
+                                "hold",
+                                Void.class,
+                                RootCoreArguments.builder()
+                                        .add(int.class, 900)
+                                        .build());
+                    } catch (Throwable error) {
+                        invocationErrors.incrementAndGet();
+                        append("AutoCloseable invocation error: " + error);
+                    }
+                }, "RootCoreCloseLifecycleProbe");
+
+                try {
+                    invocation.start();
+
+                    long deadline = System.nanoTime()
+                            + TimeUnit.SECONDS.toNanos(5);
+
+                    boolean started = false;
+                    while (System.nanoTime() < deadline) {
+                        if (type.invokeStatic(
+                                "hasOperationStarted",
+                                Boolean.class,
+                                RootCoreArguments.empty())) {
+                            started = true;
+                            break;
+                        }
+                        Thread.sleep(25L);
+                    }
+
+                    check("long-running root invocation started", started);
+
+                    active.close();
+
+                    invocation.join(5_000L);
+
+                    check("in-flight invocation completed",
+                            !invocation.isAlive());
+
+                    check("no invocation errors during concurrent release",
+                            invocationErrors.get() == 0);
+
+                    check("close waited for active invocation",
+                            type.invokeStatic(
+                                    "didCloseAfterOperation",
+                                    Boolean.class,
+                                    RootCoreArguments.empty()));
+
+                    check("operation completed before close",
+                            type.invokeStatic(
+                                    "isOperationFinished",
+                                    Boolean.class,
+                                    RootCoreArguments.empty()));
+
+                    check("active object closed exactly once",
+                            type.invokeStatic(
+                                    "getCloseCount",
+                                    Integer.class,
+                                    RootCoreArguments.empty()) == 1);
+                } finally {
+                    active.close();
+                    invocation.join(5_000L);
+                }
+            });
+
             run("Read and write static fields and invoke static method", () -> {
                 RootClass<SmokeFixture> type = opened.getClass(SmokeFixture.class);
                 type.setStaticField("staticCounter", 29);
@@ -448,7 +720,6 @@ public final class MainActivity extends Activity {
                 check("map contents", map.equals(mapResult));
             });
 
-            run("Create, return, pass and retrieve remote object references", () -> {
             run("Recursive value graphs are bounded", () -> {
                 List<Object> cyclicArgument = new ArrayList<>();
                 cyclicArgument.add(cyclicArgument);
@@ -484,6 +755,9 @@ public final class MainActivity extends Activity {
                     );
                 }
             });
+
+            run("Create, return, pass and retrieve remote object references", () -> {
+
 
                 RootObject<SmokeFixture.Child> child = tested.invokeObject(
                         "createChild",
@@ -1248,6 +1522,25 @@ public final class MainActivity extends Activity {
         } catch (RootCoreException expected) {
             check("denied operation identified: " + operation,
                     operation.equals(expected.getOperation()));
+        }
+    }
+
+
+    private void expectRootCoreFailure(
+            Test action,
+            String expectedCode,
+            String expectedOperation
+    ) throws Exception {
+        try {
+            action.run();
+            throw new AssertionError(
+                    "Expected RootCoreException: "
+                            + expectedCode + " / " + expectedOperation);
+        } catch (RootCoreException expected) {
+            check("error code is " + expectedCode,
+                    expectedCode.equals(expected.getCode()));
+            check("error operation is " + expectedOperation,
+                    expectedOperation.equals(expected.getOperation()));
         }
     }
 

@@ -130,4 +130,52 @@ public class RootCoreArgumentsTest {
     }
 
 
+
+    @Test
+    public void rejectsOversizedStringsAndByteArrays() {
+        char[] chars = new char[64 * 1024 + 1];
+        Arrays.fill(chars, 'x');
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreArguments.encode(
+                        new String(chars), "session-local"));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreArguments.encode(
+                        new byte[192 * 1024 + 1], "session-local"));
+    }
+
+    @Test
+    public void rejectsExcessiveTotalValueCount() {
+        java.util.List<Object> root = new java.util.ArrayList<>();
+
+        for (int i = 0; i < 1024; i++) {
+            java.util.List<Object> child = new java.util.ArrayList<>();
+            child.add(1);
+            child.add(2);
+            child.add(3);
+            child.add(4);
+            root.add(child);
+        }
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreArguments.encode(root, "session-local"));
+    }
+
+    @Test
+    public void rejectsExcessiveTopLevelParameterCount() {
+        RootCoreArguments.Builder builder = RootCoreArguments.builder();
+
+        for (int i = 0; i < 1025; i++) {
+            builder.add(int.class, i);
+        }
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> builder.build().encodedValues("session-local"));
+    }
+
 }

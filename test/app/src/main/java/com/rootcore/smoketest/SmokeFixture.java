@@ -138,4 +138,102 @@ public final class SmokeFixture {
             return name;
         }
     }
+
+    public static class BaseFixture {
+        public String baseField = "base-value";
+        public String shadowedField = "base-shadow";
+
+        public String inheritedMethod(String value) {
+            return "base:" + value;
+        }
+    }
+
+    public static final class DerivedFixture extends BaseFixture {
+        public String shadowedField = "derived-shadow";
+    }
+
+    public interface ParentContract {
+        default String interfaceValue() {
+            return "parent-default";
+        }
+    }
+
+    public interface ChildContract extends ParentContract {
+        @Override
+        default String interfaceValue() {
+            return "child-default";
+        }
+    }
+
+    public static final class InterfaceFixture implements ChildContract {
+    }
+
+    public static final class RootExecutionFixture {
+        public static final int initializerUid =
+                android.os.Process.myUid();
+
+        public final int constructorUid;
+
+        public RootExecutionFixture() {
+            constructorUid = android.os.Process.myUid();
+        }
+    }
+
+    public static final class CloseableFixture implements AutoCloseable {
+        private static volatile int closeCount;
+        private static volatile boolean operationStarted;
+        private static volatile boolean operationFinished;
+        private static volatile boolean closeSawOperationFinished;
+
+        public CloseableFixture self() {
+            return this;
+        }
+
+        public boolean isUsable() {
+            return closeCount == 0;
+        }
+
+        public void hold(int millis) {
+            operationStarted = true;
+            try {
+                Thread.sleep(millis);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(
+                        "Close lifecycle probe interrupted", error);
+            } finally {
+                operationFinished = true;
+            }
+        }
+
+        public static synchronized void resetProbe() {
+            closeCount = 0;
+            operationStarted = false;
+            operationFinished = false;
+            closeSawOperationFinished = false;
+        }
+
+        public static int getCloseCount() {
+            return closeCount;
+        }
+
+        public static boolean hasOperationStarted() {
+            return operationStarted;
+        }
+
+        public static boolean isOperationFinished() {
+            return operationFinished;
+        }
+
+        public static boolean didCloseAfterOperation() {
+            return closeSawOperationFinished;
+        }
+
+        @Override
+        public void close() {
+            closeCount++;
+            closeSawOperationFinished = operationFinished;
+        }
+    }
+
 }

@@ -174,4 +174,126 @@ public final class RootCoreCodecTest {
         Arrays.fill(chars, value);
         return new String(chars);
     }
+
+    @Test
+    public void decodeRejectsDuplicateFieldNames() {
+        Map<String, RootCoreValue> fields = new LinkedHashMap<>();
+        fields.put("first", RootCoreValue.of(1));
+        fields.put("second", RootCoreValue.of(2));
+
+        Bundle encoded = RootCoreCodec.encodeValue(
+                RootCoreValue.struct(fields));
+
+        Bundle encodedFields = encoded.getBundle("fields");
+        ArrayList<String> keys =
+                encodedFields.getStringArrayList("keys");
+
+        keys.set(1, keys.get(0));
+        encodedFields.putStringArrayList("keys", keys);
+        encoded.putBundle("fields", encodedFields);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreCodec.decodeValue(encoded));
+    }
+
+    @Test
+    public void decodeRejectsMismatchedFieldKeyAndValueCounts() {
+        Map<String, RootCoreValue> fields = new LinkedHashMap<>();
+        fields.put("first", RootCoreValue.of(1));
+        fields.put("second", RootCoreValue.of(2));
+
+        Bundle encoded = RootCoreCodec.encodeValue(
+                RootCoreValue.struct(fields));
+
+        Bundle encodedFields = encoded.getBundle("fields");
+        ArrayList<Bundle> values =
+                encodedFields.getParcelableArrayList("values");
+
+        values.remove(values.size() - 1);
+        encodedFields.putParcelableArrayList("values", values);
+        encoded.putBundle("fields", encodedFields);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreCodec.decodeValue(encoded));
+    }
+
+    @Test
+    public void decodeRejectsScalarWithWrongParcelType() {
+        Bundle encoded = RootCoreCodec.encodeValue(RootCoreValue.of(42));
+        encoded.putString("v", "42");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreCodec.decodeValue(encoded));
+    }
+
+    @Test
+    public void decodeRejectsExcessiveNestingDepth() {
+        Bundle value = new Bundle();
+        value.putInt("kind", RootCoreValue.Kind.INT.getCode());
+        value.putInt("v", 1);
+
+        for (int i = 0; i < RootCoreCodec.MAX_DEPTH + 1; i++) {
+            Bundle wrapper = new Bundle();
+            wrapper.putInt(
+                    "kind", RootCoreValue.Kind.ARRAY.getCode());
+
+            ArrayList<Bundle> items = new ArrayList<>();
+            items.add(value);
+            wrapper.putParcelableArrayList("items", items);
+
+            value = wrapper;
+        }
+
+        Bundle hostile = value;
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreCodec.decodeValue(hostile));
+    }
+
+    @Test
+    public void decodeRejectsExcessiveTotalValueCount() {
+        ArrayList<Bundle> groups = new ArrayList<>();
+
+        for (int group = 0; group < 4; group++) {
+            ArrayList<Bundle> items = new ArrayList<>();
+
+            for (int i = 0; i < RootCoreCodec.MAX_COLLECTION_ITEMS; i++) {
+                Bundle scalar = new Bundle();
+                scalar.putInt("kind", RootCoreValue.Kind.INT.getCode());
+                scalar.putInt("v", i);
+                items.add(scalar);
+            }
+
+            Bundle list = new Bundle();
+            list.putInt("kind", RootCoreValue.Kind.LIST.getCode());
+            list.putParcelableArrayList("items", items);
+            groups.add(list);
+        }
+
+        Bundle root = new Bundle();
+        root.putInt("kind", RootCoreValue.Kind.ARRAY.getCode());
+        root.putParcelableArrayList("items", groups);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreCodec.decodeValue(root));
+    }
+
+    @Test
+    public void decodeRejectsOversizedByteArray() {
+        Bundle encoded = new Bundle();
+        encoded.putInt(
+                "kind", RootCoreValue.Kind.BYTE_ARRAY.getCode());
+        encoded.putByteArray(
+                "v", new byte[RootCoreCodec.MAX_BYTE_ARRAY_BYTES + 1]);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreCodec.decodeValue(encoded));
+    }
+
 }
