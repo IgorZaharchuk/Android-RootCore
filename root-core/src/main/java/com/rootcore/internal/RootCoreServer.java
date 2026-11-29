@@ -770,6 +770,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         if (method.getDeclaringClass() == Object.class) {
             throw new SecurityException("Object base methods are not callable");
         }
+        if (java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+            throw new SecurityException(
+                    "Static methods must be invoked through INVOKE_STATIC_METHOD"
+            );
+        }
         if (!method.isAccessible()) method.setAccessible(true);
 
         Object result;

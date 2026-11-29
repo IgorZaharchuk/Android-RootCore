@@ -229,6 +229,34 @@ public final class MainActivity extends Activity {
             }
         });
 
+        run("Instance invocation cannot bypass static-method policy", () -> {
+            RootCorePolicy restricted = RootCorePolicy.builder()
+                    .allowCreateObject()
+                    .allowInvokeMethod()
+                    .allowReleaseObject()
+                    .build();
+            RootCoreSession limited = RootCore.open(
+                    getApplicationContext(), restricted, 30_000L
+            );
+            try {
+                RootObject<SmokeFixture> instance =
+                        limited.createObject(SmokeFixture.class);
+                expectRootCoreFailure(
+                        () -> instance.invoke(
+                                "staticAdd", Integer.class,
+                                RootCoreArguments.builder()
+                                        .add(int.class, 20)
+                                        .add(int.class, 22).build()
+                        ),
+                        "INVOKE_METHOD"
+                );
+                instance.close();
+            } finally {
+                limited.close();
+                limited.awaitTermination(25_000L);
+            }
+        });
+
         RootObject<SmokeFixture> object = null;
         try {
             object = opened.createObject(
