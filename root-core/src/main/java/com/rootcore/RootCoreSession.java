@@ -122,6 +122,7 @@ public final class RootCoreSession implements AutoCloseable {
         AtomicReference<Throwable> connectionError = new AtomicReference<>();
         AtomicReference<RootCoreSession> sessionRef = new AtomicReference<>();
         AtomicBoolean binderAlive = new AtomicBoolean(false);
+        AtomicBoolean handshakeCompleted = new AtomicBoolean(false);
 
         HandlerThread receiverThread = new HandlerThread(
                 "RootCoreReceiver-" + sessionId
@@ -132,6 +133,14 @@ public final class RootCoreSession implements AutoCloseable {
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context ignored, Intent intent) {
+                if (handshakeCompleted.get()) {
+                    android.util.Log.w(
+                            "RootCore",
+                            "Ignoring Binder broadcast after handshake completion"
+                    );
+                    return;
+                }
+
                 android.util.Log.i(
                         "RootCore",
                         "ROOTCORE_BROADCAST_RECEIVED session=" + sessionId.substring(0, 8)
@@ -242,6 +251,7 @@ public final class RootCoreSession implements AutoCloseable {
                         );
                     }
 
+                    handshakeCompleted.set(true);
                     accepted = true;
                 } catch (Throwable broadcastError) {
                     binderAlive.set(false);

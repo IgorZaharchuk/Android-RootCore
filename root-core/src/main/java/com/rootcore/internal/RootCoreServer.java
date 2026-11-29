@@ -221,6 +221,9 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             rollbackOperationObjects(createdObjects, error);
 
             Throwable cause = unwrap(error);
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
             String code = protocolErrorCode(cause);
             String message = cause.getClass().getSimpleName()
                     + ": " + String.valueOf(cause.getMessage());
@@ -239,6 +242,9 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                         )
                 );
             } catch (Throwable encodingError) {
+                if (encodingError instanceof Error) {
+                    throw (Error) encodingError;
+                }
                 throw asRemoteException(
                         "RootCore protocol response failed", encodingError
                 );
@@ -300,14 +306,22 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         return current;
     }
 
+    private static final class ObjectClosedException
+            extends IllegalStateException {
+        ObjectClosedException(String message) {
+            super(message);
+        }
+    }
+
     private static String protocolErrorCode(Throwable error) {
         if (error instanceof ResourceLimitException) return "RESOURCE_LIMIT";
+        if (error instanceof ObjectClosedException) return "OBJECT_CLOSED";
         if (error instanceof SecurityException) return "PERMISSION_DENIED";
         if (error instanceof NoSuchFieldException) return "FIELD_NOT_FOUND";
         if (error instanceof NoSuchMethodException) return "METHOD_NOT_FOUND";
         if (error instanceof ClassNotFoundException) return "INVALID_ARGUMENT";
         if (error instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        if (error instanceof IllegalStateException) return "OBJECT_CLOSED";
+        if (error instanceof IllegalStateException) return "EXECUTION_FAILED";
         if (error instanceof UnsupportedOperationException) return "TYPE_MISMATCH";
         return "EXECUTION_FAILED";
     }
@@ -941,7 +955,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
     ObjectEntry entry = objects.get(ref.objectId);
     if (entry == null) {
-        throw new IllegalArgumentException("Unknown or released object ID");
+        throw new ObjectClosedException("Unknown or released object ID");
     }
     if (!entry.type().getName().equals(ref.typeName)) {
         throw new SecurityException("Object reference type does not match registry");
