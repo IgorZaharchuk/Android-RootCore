@@ -426,7 +426,7 @@ public final class MainActivity extends Activity {
             });
 
             run("Client class initialization and constructor execute as root", () -> {
-                RootObject<SmokeFixture.RootExecutionFixture> object =
+                RootObject<SmokeFixture.RootExecutionFixture> executionObject =
                         opened.createObject(
                                 SmokeFixture.RootExecutionFixture.class);
 
@@ -440,11 +440,11 @@ public final class MainActivity extends Activity {
                                     "initializerUid", Integer.class) == 0);
 
                     check("constructor ran with UID 0",
-                            object.getField(
+                            executionObject.getField(
                                     "constructorUid", Integer.class) == 0);
 
                 } finally {
-                    object.close();
+                    executionObject.close();
                 }
             });
 
@@ -492,7 +492,7 @@ public final class MainActivity extends Activity {
                 RootCoreSession target = RootCore.open(
                         getApplicationContext(), restricted, 30_000L);
 
-                final RootObject<SmokeFixture> object =
+                final RootObject<SmokeFixture> staticPolicyObject =
                         target.createObject(SmokeFixture.class);
 
                 try {
@@ -522,18 +522,18 @@ public final class MainActivity extends Activity {
                             "SET_STATIC_FIELD");
 
                     expectRootCoreFailure(
-                            () -> object.getField(
+                            () -> staticPolicyObject.getField(
                                     "staticCounter", Integer.class),
                             "INVALID_ARGUMENT",
                             "GET_FIELD");
 
                     expectRootCoreFailure(
-                            () -> object.setField("staticCounter", 99),
+                            () -> staticPolicyObject.setField("staticCounter", 99),
                             "INVALID_ARGUMENT",
                             "SET_FIELD");
                 } finally {
-                    if (object != null) {
-                        object.close();
+                    if (staticPolicyObject != null) {
+                        staticPolicyObject.close();
                     }
                     target.close();
                     check("Restricted static-policy session terminates",
