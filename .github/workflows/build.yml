@@ -31,7 +31,8 @@ jobs:
           ./gradlew \
             :root-core:testReleaseUnitTest \
             :root-core:assembleRelease \
-            :root-core-r8-test:assembleRelease \\\n            :test:app:assembleDebug
+            :root-core-r8-test:assembleRelease \
+            :test:app:assembleDebug
 
       - name: Prepare R8 diagnostic artifacts
         if: always()
