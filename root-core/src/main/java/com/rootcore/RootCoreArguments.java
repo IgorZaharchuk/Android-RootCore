@@ -33,10 +33,54 @@ public final class RootCoreArguments {
         return new ArrayList<>(parameterTypes);
     }
 
+    private static final int MAX_NESTING_DEPTH = 16;
+    private static final int MAX_COLLECTION_ITEMS = 1024;
+    private static final int MAX_TOTAL_VALUES = 4096;
+    private static final int MAX_STRING_BYTES = 64 * 1024;
+    private static final int MAX_BYTE_ARRAY_BYTES = 192 * 1024;
+
+    private static final class EncodeBudget {
+        private int totalValues;
+        private final java.util.IdentityHashMap<Object, Boolean> active =
+                new java.util.IdentityHashMap<>();
+
+        void visit(int depth) {
+            if (depth > MAX_NESTING_DEPTH) {
+                throw new IllegalArgumentException(
+                        "Maximum argument nesting depth exceeded"
+                );
+            }
+            if (++totalValues > MAX_TOTAL_VALUES) {
+                throw new IllegalArgumentException(
+                        "Maximum total argument value count exceeded"
+                );
+            }
+        }
+
+        void enter(Object container) {
+            if (active.put(container, Boolean.TRUE) != null) {
+                throw new IllegalArgumentException(
+                        "Cyclic argument collection is not supported"
+                );
+            }
+        }
+
+        void leave(Object container) {
+            active.remove(container);
+        }
+    }
+
     List<RootCoreValue> encodedValues(String sessionId) {
-        List<RootCoreValue> result = new ArrayList<>();
+        if (values.size() > MAX_COLLECTION_ITEMS) {
+            throw new IllegalArgumentException(
+                    "Argument count exceeds item limit"
+            );
+        }
+
+        EncodeBudget budget = new EncodeBudget();
+        List<RootCoreValue> result = new ArrayList<>(values.size());
         for (Object value : values) {
-            result.add(encode(value, sessionId));
+            result.add(encode(value, sessionId, 0, budget));
         }
         return result;
     }
@@ -49,6 +93,17 @@ public final class RootCoreArguments {
     }
 
     static RootCoreValue encode(Object value, String sessionId) {
+        return encode(value, sessionId, 0, new EncodeBudget());
+    }
+
+    private static RootCoreValue encode(
+            Object value,
+            String sessionId,
+            int depth,
+            EncodeBudget budget
+    ) {
+        budget.visit(depth);
+
         if (value == null) return RootCoreValue.nullValue();
 
         if (value instanceof RootObject<?>) {
@@ -68,50 +123,116 @@ public final class RootCoreArguments {
         if (value instanceof Long) return RootCoreValue.of((Long) value);
         if (value instanceof Float) return RootCoreValue.of((Float) value);
         if (value instanceof Double) return RootCoreValue.of((Double) value);
+
         if (value instanceof Character) {
             return RootCoreValue.of(String.valueOf(value));
         }
-        if (value instanceof String) return RootCoreValue.of((String) value);
-        if (value instanceof byte[]) return RootCoreValue.of((byte[]) value);
+
+        if (value instanceof String) {
+            String text = (String) value;
+            if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                    > MAX_STRING_BYTES) {
+                throw new IllegalArgumentException("Argument string is too large");
+            }
+            return RootCoreValue.of(text);
+        }
+
+        if (value instanceof byte[]) {
+            byte[] bytes = (byte[]) value;
+            if (bytes.length > MAX_BYTE_ARRAY_BYTES) {
+                throw new IllegalArgumentException(
+                        "Argument byte array is too large"
+                );
+            }
+            return RootCoreValue.of(bytes);
+        }
 
         if (value.getClass().isArray()) {
-            List<RootCoreValue> items = new ArrayList<>();
-            for (int i = 0; i < Array.getLength(value); i++) {
-                items.add(encode(Array.get(value, i), sessionId));
+            budget.enter(value);
+            try {
+                int length = Array.getLength(value);
+                if (length > MAX_COLLECTION_ITEMS) {
+                    throw new IllegalArgumentException(
+                            "Argument array exceeds item limit"
+                    );
+                }
+
+                List<RootCoreValue> items = new ArrayList<>(length);
+                for (int i = 0; i < length; i++) {
+                    items.add(encode(
+                            Array.get(value, i), sessionId, depth + 1, budget
+                    ));
+                }
+                return RootCoreValue.array(
+                        items, typeName(value.getClass().getComponentType())
+                );
+            } finally {
+                budget.leave(value);
             }
-            return RootCoreValue.array(
-                    items, typeName(value.getClass().getComponentType())
-            );
         }
 
         if (value instanceof java.util.Set<?>) {
-            List<RootCoreValue> items = new ArrayList<>();
-            for (Object item : (java.util.Set<?>) value) {
-                items.add(encode(item, sessionId));
+            budget.enter(value);
+            try {
+                java.util.Set<?> source = (java.util.Set<?>) value;
+                if (source.size() > MAX_COLLECTION_ITEMS) {
+                    throw new IllegalArgumentException(
+                            "Argument set exceeds item limit"
+                    );
+                }
+
+                List<RootCoreValue> items = new ArrayList<>(source.size());
+                for (Object item : source) {
+                    items.add(encode(item, sessionId, depth + 1, budget));
+                }
+                return RootCoreValue.set(items);
+            } finally {
+                budget.leave(value);
             }
-            return RootCoreValue.set(items);
         }
 
         if (value instanceof Iterable<?>) {
-            List<RootCoreValue> items = new ArrayList<>();
-            for (Object item : (Iterable<?>) value) {
-                items.add(encode(item, sessionId));
+            budget.enter(value);
+            try {
+                List<RootCoreValue> items = new ArrayList<>();
+                for (Object item : (Iterable<?>) value) {
+                    if (items.size() >= MAX_COLLECTION_ITEMS) {
+                        throw new IllegalArgumentException(
+                                "Argument iterable exceeds item limit"
+                        );
+                    }
+                    items.add(encode(item, sessionId, depth + 1, budget));
+                }
+                return RootCoreValue.list(items);
+            } finally {
+                budget.leave(value);
             }
-            return RootCoreValue.list(items);
         }
 
         if (value instanceof Map<?, ?>) {
-            Map<String, RootCoreValue> fields = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
-                if (!(entry.getKey() instanceof String)) {
+            budget.enter(value);
+            try {
+                Map<?, ?> source = (Map<?, ?>) value;
+                if (source.size() > MAX_COLLECTION_ITEMS) {
                     throw new IllegalArgumentException(
-                            "RootCore map keys must be strings"
+                            "Argument map exceeds item limit"
                     );
                 }
-                fields.put((String) entry.getKey(),
-                        encode(entry.getValue(), sessionId));
+
+                Map<String, RootCoreValue> fields = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> entry : source.entrySet()) {
+                    if (!(entry.getKey() instanceof String)) {
+                        throw new IllegalArgumentException(
+                                "RootCore map keys must be strings"
+                        );
+                    }
+                    fields.put((String) entry.getKey(),
+                            encode(entry.getValue(), sessionId, depth + 1, budget));
+                }
+                return RootCoreValue.map(fields);
+            } finally {
+                budget.leave(value);
             }
-            return RootCoreValue.map(fields);
         }
 
         throw new IllegalArgumentException(

@@ -189,6 +189,100 @@ public final class MainActivity extends Activity {
         check("Root process alive", opened.isRootProcessAlive());
         check("Root UID is zero", opened.ping() == 0);
 
+        run("Class loader rejects framework classes as client targets", () -> {
+            Map<String, RootCoreValue> args = new LinkedHashMap<>();
+            args.put("className", RootCoreValue.of(String.class.getName()));
+            args.put("parameterTypes", RootCoreValue.array(new ArrayList<>()));
+            args.put("arguments", RootCoreValue.array(new ArrayList<>()));
+
+            RootCoreResponse response = executeTyped(
+                    opened, "CREATE_OBJECT", args
+            );
+            expectTypedFailure(
+                    response, "PERMISSION_DENIED", "CREATE_OBJECT"
+            );
+        });
+
+        run("Remote object handles reject forged session and type references", () -> {
+            Map<String, RootCoreValue> createArgs = new LinkedHashMap<>();
+            createArgs.put(
+                    "className", RootCoreValue.of(SmokeFixture.class.getName())
+            );
+            createArgs.put(
+                    "parameterTypes", RootCoreValue.array(new ArrayList<>())
+            );
+            createArgs.put(
+                    "arguments", RootCoreValue.array(new ArrayList<>())
+            );
+
+            RootCoreResponse created = executeTyped(
+                    opened, "CREATE_OBJECT", createArgs
+            );
+            check("probe object created",
+                    created.isSuccess()
+                            && created.getResult() != null
+                            && created.getResult().getKind()
+                                    == RootCoreValue.Kind.OBJECT_REF);
+
+            RootCoreValue validReference = created.getResult();
+            Map<String, RootCoreValue> referenceFields =
+                    validReference.asFields();
+            String objectId = referenceFields.get("objectId").asString();
+            String sessionId = referenceFields.get("sessionId").asString();
+            String typeName = referenceFields.get("typeName").asString();
+
+            try {
+                expectTypedFailure(
+                        executeTyped(
+                                opened,
+                                "INVOKE_METHOD",
+                                rawInvokeArguments(RootCoreValue.objectRef(
+                                        UUID.randomUUID().toString(),
+                                        sessionId,
+                                        typeName
+                                ))
+                        ),
+                        "OBJECT_CLOSED",
+                        "INVOKE_METHOD"
+                );
+
+                expectTypedFailure(
+                        executeTyped(
+                                opened,
+                                "INVOKE_METHOD",
+                                rawInvokeArguments(RootCoreValue.objectRef(
+                                        objectId,
+                                        "foreign-session",
+                                        typeName
+                                ))
+                        ),
+                        "PERMISSION_DENIED",
+                        "INVOKE_METHOD"
+                );
+
+                expectTypedFailure(
+                        executeTyped(
+                                opened,
+                                "INVOKE_METHOD",
+                                rawInvokeArguments(RootCoreValue.objectRef(
+                                        objectId,
+                                        sessionId,
+                                        String.class.getName()
+                                ))
+                        ),
+                        "PERMISSION_DENIED",
+                        "INVOKE_METHOD"
+                );
+            } finally {
+                Map<String, RootCoreValue> releaseArgs = new LinkedHashMap<>();
+                releaseArgs.put("object", validReference);
+                RootCoreResponse released = executeTyped(
+                        opened, "RELEASE_OBJECT", releaseArgs
+                );
+                check("probe object released", released.isSuccess());
+            }
+        });
+
         run("Deny-all policy blocks object creation", () -> {
             RootCoreSession denied = RootCore.open(
                     getApplicationContext(), RootCorePolicy.denyAll(), 30_000L
@@ -355,6 +449,42 @@ public final class MainActivity extends Activity {
             });
 
             run("Create, return, pass and retrieve remote object references", () -> {
+            run("Recursive value graphs are bounded", () -> {
+                List<Object> cyclicArgument = new ArrayList<>();
+                cyclicArgument.add(cyclicArgument);
+
+                try {
+                    tested.invoke(
+                            "echoList",
+                            Object.class,
+                            RootCoreArguments.builder()
+                                    .add(List.class, cyclicArgument)
+                                    .build()
+                    );
+                    throw new AssertionError(
+                            "Cyclic client argument was accepted"
+                    );
+                } catch (IllegalArgumentException expected) {
+                    check("cyclic client argument rejected locally", true);
+                }
+
+                try {
+                    tested.invoke(
+                            "selfReferentialList",
+                            Object.class,
+                            RootCoreArguments.empty()
+                    );
+                    throw new AssertionError(
+                            "Cyclic root result was accepted"
+                    );
+                } catch (RootCoreException expected) {
+                    check(
+                            "cyclic root result rejected with RESOURCE_LIMIT",
+                            "RESOURCE_LIMIT".equals(expected.getCode())
+                    );
+                }
+            });
+
                 RootObject<SmokeFixture.Child> child = tested.invokeObject(
                         "createChild",
                         RootCoreArguments.builder()
@@ -1062,6 +1192,23 @@ public final class MainActivity extends Activity {
     }
 
     private void run(String name, Test test) {
+    private Map<String, RootCoreValue> rawInvokeArguments(
+            RootCoreValue objectReference
+    ) {
+        Map<String, RootCoreValue> args = new LinkedHashMap<>();
+        args.put("object", objectReference);
+        args.put("methodName", RootCoreValue.of("sum"));
+        args.put("parameterTypes", RootCoreValue.array(Arrays.asList(
+                RootCoreValue.of("int"),
+                RootCoreValue.of("int")
+        )));
+        args.put("arguments", RootCoreValue.array(Arrays.asList(
+                RootCoreValue.of(1),
+                RootCoreValue.of(2)
+        )));
+        return args;
+    }
+
         append("TEST: " + name);
         try {
             test.run();

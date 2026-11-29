@@ -65,4 +65,69 @@ public class RootCoreArgumentsTest {
             assertTrue(expected.getMessage().contains("Unsupported RootCore argument type"));
         }
     }
+
+    @Test
+    public void rejectsSelfReferentialCollection() {
+        java.util.List<Object> values = new java.util.ArrayList<>();
+        values.add(values);
+
+        try {
+            RootCoreArguments.encode(values, "session-local");
+            fail("Cyclic collection must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("Cyclic"));
+        }
+    }
+
+    @Test
+    public void rejectsExcessiveNesting() {
+        java.util.List<Object> root = new java.util.ArrayList<>();
+        java.util.List<Object> current = root;
+
+        for (int i = 0; i < 17; i++) {
+            java.util.List<Object> child = new java.util.ArrayList<>();
+            current.add(child);
+            current = child;
+        }
+
+        try {
+            RootCoreArguments.encode(root, "session-local");
+            fail("Excessive nesting must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("nesting depth"));
+        }
+    }
+
+    @Test
+    public void rejectsOversizedCollection() {
+        java.util.List<Object> values = new java.util.ArrayList<>();
+        for (int i = 0; i < 1025; i++) {
+            values.add(i);
+        }
+
+        try {
+            RootCoreArguments.encode(values, "session-local");
+            fail("Oversized collection must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("item limit"));
+        }
+    }
+
+    @Test
+    public void permitsSharedAcyclicSubcollection() {
+        java.util.List<Object> shared = new java.util.ArrayList<>();
+        shared.add("value");
+
+        java.util.List<Object> root = new java.util.ArrayList<>();
+        root.add(shared);
+        root.add(shared);
+
+        RootCoreValue encoded =
+                RootCoreArguments.encode(root, "session-local");
+
+        assertEquals(RootCoreValue.Kind.LIST, encoded.getKind());
+        assertEquals(2, encoded.asSequence().size());
+    }
+
+
 }
