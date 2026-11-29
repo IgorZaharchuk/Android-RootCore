@@ -709,10 +709,316 @@ public final class MainActivity extends Activity {
                 check("Activity test root process terminated",
                         activitySession.awaitTermination(25_000L));
             }
+        run("Provider rejects an ungranted authority", () -> {
+            String allowedAuthority = "com.rootcore.smoketest.fixture";
+            String deniedUri =
+                    "content://com.rootcore.smoketest.notallowed/items";
+
+            RootCorePolicy policy = RootCorePolicy.builder()
+                    .allowQueryProvider()
+                    .allowProviderAuthority(allowedAuthority)
+                    .allowUriExtension()
+                    .build();
+
+            RootCoreSession target = RootCore.open(
+                    getApplicationContext(), policy, 30_000L);
+
+            try {
+                Map<String, RootCoreValue> arguments = new LinkedHashMap<>();
+                arguments.put("uri", RootCoreValue.extension(
+                        "URI", 1, RootCoreValue.of(deniedUri)));
+                arguments.put("projection", RootCoreValue.array(
+                        Arrays.asList(RootCoreValue.of("_id"))));
+
+                RootCoreResponse response = executeTyped(
+                        target, "QUERY_PROVIDER", arguments);
+
+                expectTypedFailure(
+                        response, "PERMISSION_DENIED", "QUERY_PROVIDER");
+            } finally {
+                target.close();
+                check("Denied Provider session terminates",
+                        target.awaitTermination(25_000L));
+            }
+        });
+
+        run("Activity rejects flags outside the exact policy rule", () -> {
+            ComponentName component =
+                    new ComponentName(this, ProbeActivity.class);
+            String action = "com.rootcore.smoketest.FLAG_DENIED";
+            int allowedFlags = Intent.FLAG_ACTIVITY_NEW_TASK;
+            int deniedFlags = allowedFlags | Intent.FLAG_ACTIVITY_CLEAR_TOP;
+
+            Map<String, RootCorePolicy.ExtraType> allowedExtras =
+                    new LinkedHashMap<>();
+            allowedExtras.put("probe_int",
+                    RootCorePolicy.ExtraType.INTEGER);
+
+            RootCorePolicy policy = RootCorePolicy.builder()
+                    .allowLaunchActivity()
+                    .allowComponentNameExtension()
+                    .allowIntentExtension()
+                    .allowActivity(
+                            component, action, allowedFlags, allowedExtras)
+                    .build();
+
+            RootCoreSession target = RootCore.open(
+                    getApplicationContext(), policy, 30_000L);
+
+            try {
+                Map<String, RootCoreValue> extras = new LinkedHashMap<>();
+                extras.put("probe_int", RootCoreValue.of(731));
+
+                RootCoreResponse response = executeTyped(
+                        target,
+                        "LAUNCH_ACTIVITY",
+                        buildActivityArguments(
+                                component, action, deniedFlags, extras));
+
+                expectTypedFailure(
+                        response, "PERMISSION_DENIED", "LAUNCH_ACTIVITY");
+            } finally {
+                target.close();
+                check("Wrong-flags Activity session terminates",
+                        target.awaitTermination(25_000L));
+            }
+        });
+
+        run("Activity rejects an extra with a mismatched type", () -> {
+            ComponentName component =
+                    new ComponentName(this, ProbeActivity.class);
+            String action = "com.rootcore.smoketest.TYPE_DENIED";
+            int flags = Intent.FLAG_ACTIVITY_NEW_TASK;
+
+            Map<String, RootCorePolicy.ExtraType> allowedExtras =
+                    new LinkedHashMap<>();
+            allowedExtras.put("probe_int",
+                    RootCorePolicy.ExtraType.INTEGER);
+
+            RootCorePolicy policy = RootCorePolicy.builder()
+                    .allowLaunchActivity()
+                    .allowComponentNameExtension()
+                    .allowIntentExtension()
+                    .allowActivity(component, action, flags, allowedExtras)
+                    .build();
+
+            RootCoreSession target = RootCore.open(
+                    getApplicationContext(), policy, 30_000L);
+
+            try {
+                Map<String, RootCoreValue> extras = new LinkedHashMap<>();
+                extras.put("probe_int", RootCoreValue.of("not-an-integer"));
+
+                RootCoreResponse response = executeTyped(
+                        target,
+                        "LAUNCH_ACTIVITY",
+                        buildActivityArguments(
+                                component, action, flags, extras));
+
+                expectTypedFailure(
+                        response, "PERMISSION_DENIED", "LAUNCH_ACTIVITY");
+            } finally {
+                target.close();
+                check("Wrong-extra-type Activity session terminates",
+                        target.awaitTermination(25_000L));
+            }
+        });
+
+        run("Object registry enforces 256 limit and recovers after churn", () -> {
+            RootCoreSession target = RootCore.open(
+                    getApplicationContext(), fullPolicy, 30_000L);
+            List<RootObject<SmokeFixture>> references = new ArrayList<>();
+
+            try {
+                for (int i = 0; i < 256; i++) {
+                    references.add(target.createObject(SmokeFixture.class));
+                }
+
+                check("256 remote references created",
+                        references.size() == 256);
+
+                RootObject<SmokeFixture> overflow = null;
+                try {
+                    overflow = target.createObject(SmokeFixture.class);
+                } catch (RootCoreException expected) {
+                    check("257th reference rejected with RESOURCE_LIMIT",
+                            "RESOURCE_LIMIT".equals(expected.getCode()));
+                    check("reference limit error identifies CREATE_OBJECT",
+                            "CREATE_OBJECT".equals(expected.getOperation()));
+                }
+
+                if (overflow != null) {
+                    overflow.close();
+                    throw new AssertionError(
+                            "Registry accepted the 257th remote reference");
+                }
+
+                for (RootObject<SmokeFixture> reference : references) {
+                    reference.close();
+                }
+                references.clear();
+
+                RootObject<SmokeFixture> recovered =
+                        target.createObject(SmokeFixture.class);
+                check("registry accepts a new reference after release",
+                        recovered != null);
+                recovered.close();
+            } finally {
+                for (RootObject<SmokeFixture> reference : references) {
+                    try {
+                        reference.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                target.close();
+                check("Object churn session terminates",
+                        target.awaitTermination(25_000L));
+            }
+        });
+
+        run("Concurrent operations respect the 16-slot gate", () -> {
+            RootCoreSession target = RootCore.open(
+                    getApplicationContext(), fullPolicy, 30_000L);
+
+            ExecutorService pool = Executors.newFixedThreadPool(32);
+            CountDownLatch ready = new CountDownLatch(32);
+            CountDownLatch start = new CountDownLatch(1);
+            CountDownLatch done = new CountDownLatch(32);
+
+            AtomicInteger resourceLimitErrors = new AtomicInteger();
+            AtomicInteger unexpectedErrors = new AtomicInteger();
+
+            try {
+                RootObject<SmokeFixture> object =
+                        target.createObject(SmokeFixture.class);
+                RootClass<SmokeFixture> type =
+                        target.getClass(SmokeFixture.class);
+
+                type.invokeStatic(
+                        "resetConcurrencyProbe",
+                        Void.class,
+                        RootCoreArguments.empty());
+
+                for (int i = 0; i < 32; i++) {
+                    pool.execute(() -> {
+                        ready.countDown();
+                        try {
+                            if (!start.await(15, TimeUnit.SECONDS)) {
+                                throw new AssertionError(
+                                        "Concurrent start barrier timed out");
+                            }
+
+                            object.invoke(
+                                    "holdConcurrent",
+                                    Void.class,
+                                    RootCoreArguments.builder()
+                                            .add(int.class, 2_500)
+                                            .build());
+                        } catch (RootCoreException error) {
+                            if ("RESOURCE_LIMIT".equals(error.getCode())
+                                    && "INVOKE_METHOD".equals(
+                                            error.getOperation())) {
+                                resourceLimitErrors.incrementAndGet();
+                            } else {
+                                unexpectedErrors.incrementAndGet();
+                                append("Concurrent operation error: " + error);
+                            }
+                        } catch (Throwable error) {
+                            unexpectedErrors.incrementAndGet();
+                            append("Concurrent operation error: " + error);
+                        } finally {
+                            done.countDown();
+                        }
+                    });
+                }
+
+                check("all 32 workers reached the start barrier",
+                        ready.await(15, TimeUnit.SECONDS));
+                start.countDown();
+
+                check("all concurrent requests completed",
+                        done.await(60, TimeUnit.SECONDS));
+                check("no unexpected concurrent errors",
+                        unexpectedErrors.get() == 0);
+
+                Integer maximum = type.invokeStatic(
+                        "getMaxConcurrentCalls",
+                        Integer.class,
+                        RootCoreArguments.empty());
+
+                check("observed server concurrency is positive and at most 16",
+                        maximum != null && maximum > 0 && maximum <= 16);
+
+                if (resourceLimitErrors.get() > 0) {
+                    check("RootCore rejected operations beyond its gate",
+                            maximum != null && maximum == 16);
+                    append("  PASS: RESOURCE_LIMIT responses="
+                            + resourceLimitErrors.get());
+                } else {
+                    append("  INFO: RootCore gate saturation not reached. "
+                            + "Observed overlap=" + maximum
+                            + "; Binder transport may have limited concurrency "
+                            + "before the RootCore gate.");
+                }
+
+                object.close();
+            } finally {
+                start.countDown();
+                pool.shutdownNow();
+                target.close();
+                check("Concurrent gate session terminates",
+                        target.awaitTermination(25_000L));
+            }
+        });
+
         });
 
     }
 
+
+    private Map<String, RootCoreValue> buildActivityArguments(
+            ComponentName component,
+            String action,
+            int flags,
+            Map<String, RootCoreValue> extras
+    ) {
+        Map<String, RootCoreValue> componentFields = new LinkedHashMap<>();
+        componentFields.put("packageName",
+                RootCoreValue.of(component.getPackageName()));
+        componentFields.put("className",
+                RootCoreValue.of(component.getClassName()));
+
+        RootCoreValue componentValue = RootCoreValue.extension(
+                "COMPONENT_NAME", 1,
+                RootCoreValue.struct(componentFields));
+
+        Map<String, RootCoreValue> intentFields = new LinkedHashMap<>();
+        intentFields.put("component", componentValue);
+        intentFields.put("action", RootCoreValue.of(action));
+        intentFields.put("flags", RootCoreValue.of(flags));
+        intentFields.put("extras", RootCoreValue.struct(extras));
+
+        Map<String, RootCoreValue> arguments = new LinkedHashMap<>();
+        arguments.put("intent", RootCoreValue.extension(
+                "INTENT", 1, RootCoreValue.struct(intentFields)));
+        return arguments;
+    }
+
+    private void expectTypedFailure(
+            RootCoreResponse response,
+            String expectedCode,
+            String expectedOperation
+    ) {
+        check("typed operation rejected",
+                response != null && !response.isSuccess());
+        check("typed error code is " + expectedCode,
+                response.getError() != null
+                        && expectedCode.equals(response.getError().getCode()));
+        check("typed error operation is " + expectedOperation,
+                response.getError() != null
+                        && expectedOperation.equals(
+                                response.getError().getOperation()));
+    }
 
     private RootCoreResponse executeTyped(
             RootCoreSession target,

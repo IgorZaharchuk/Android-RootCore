@@ -9,6 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
 
@@ -125,6 +126,80 @@ public class OperationGateTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    public void concurrentAdmissionEnforcesExactSixteenSlotLimit() throws Exception {
+        final int maximum = 16;
+        final int workers = 64;
+
+        OperationGate gate = new OperationGate();
+        ExecutorService executor = Executors.newFixedThreadPool(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch attempted = new CountDownLatch(workers);
+        CountDownLatch release = new CountDownLatch(1);
+
+        AtomicInteger acquired = new AtomicInteger();
+        AtomicInteger limited = new AtomicInteger();
+        List<Future<?>> futures = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < workers; i++) {
+                futures.add(executor.submit(() -> {
+                    try {
+                        if (!start.await(5, TimeUnit.SECONDS)) {
+                            throw new AssertionError("Start signal timed out");
+                        }
+
+                        int result = gate.tryAcquire(maximum);
+                        if (result == OperationGate.ACQUIRED) {
+                            acquired.incrementAndGet();
+                            attempted.countDown();
+
+                            if (!release.await(10, TimeUnit.SECONDS)) {
+                                throw new AssertionError("Release signal timed out");
+                            }
+                            gate.release();
+                        } else if (result == OperationGate.LIMIT_REACHED) {
+                            limited.incrementAndGet();
+                            attempted.countDown();
+                        } else {
+                            attempted.countDown();
+                            throw new AssertionError("Unexpected admission result: " + result);
+                        }
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException(error);
+                    }
+                }));
+            }
+
+            start.countDown();
+
+            assertTrue("Not all workers attempted admission",
+                    attempted.await(10, TimeUnit.SECONDS));
+            assertEquals("Exactly 16 operations must be admitted",
+                    maximum, acquired.get());
+            assertEquals("The remaining 48 operations must be rejected",
+                    workers - maximum, limited.get());
+            assertEquals("All 16 slots must remain occupied",
+                    maximum, gate.activeCount());
+        } finally {
+            release.countDown();
+            executor.shutdown();
+            assertTrue("Workers did not terminate",
+                    executor.awaitTermination(15, TimeUnit.SECONDS));
+        }
+
+        for (Future<?> future : futures) {
+            future.get(5, TimeUnit.SECONDS);
+        }
+
+        assertEquals("All operation slots must be released", 0, gate.activeCount());
+        assertEquals("A slot must be reusable after release",
+                OperationGate.ACQUIRED, gate.tryAcquire(maximum));
+        gate.release();
+        assertEquals(0, gate.activeCount());
     }
 
     @Test(expected = IllegalStateException.class)

@@ -8,6 +8,38 @@ import java.util.Map;
 import java.util.Set;
 
 public final class SmokeFixture {
+    private static int activeConcurrentCalls;
+    private static int maxConcurrentCalls;
+
+    public static synchronized void resetConcurrencyProbe() {
+        activeConcurrentCalls = 0;
+        maxConcurrentCalls = 0;
+    }
+
+    public static synchronized int getMaxConcurrentCalls() {
+        return maxConcurrentCalls;
+    }
+
+    public void holdConcurrent(int millis) {
+        synchronized (SmokeFixture.class) {
+            activeConcurrentCalls++;
+            maxConcurrentCalls = Math.max(
+                    maxConcurrentCalls, activeConcurrentCalls);
+        }
+
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "Concurrency probe interrupted", error);
+        } finally {
+            synchronized (SmokeFixture.class) {
+                activeConcurrentCalls--;
+            }
+        }
+    }
+
     public int counter;
     public String label;
     public Child child;
