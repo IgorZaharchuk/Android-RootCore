@@ -31,7 +31,7 @@ jobs:
           ./gradlew \
             :root-core:testReleaseUnitTest \
             :root-core:assembleRelease \
-            :root-core-r8-test:assembleRelease
+            :root-core-r8-test:assembleRelease \\\n            :test:app:assembleDebug
 
       - name: Prepare R8 diagnostic artifacts
         if: always()
@@ -198,4 +198,11 @@ jobs:
         with:
           name: android-rootcore-aar
           path: root-core/build/outputs/aar/root-core-release.aar
+          if-no-files-found: error
+
+      - name: Upload Smoke Test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: rootcore-smoke-test-apk
+          path: test/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
