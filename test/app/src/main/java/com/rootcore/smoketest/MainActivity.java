@@ -1,6 +1,9 @@
 package com.rootcore.smoketest;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,11 +12,18 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.rootcore.RootCore;
 import com.rootcore.RootCorePolicy;
 import com.rootcore.RootCoreSession;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -22,12 +32,17 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService logExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private TextView logView;
     private Button openButton;
     private Button closeButton;
     private volatile RootCoreSession session;
+
+    private File logFile() {
+        return new File(getFilesDir(), "rootcore-smoke-test.log");
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -51,21 +66,50 @@ public final class MainActivity extends Activity {
         closeButton.setEnabled(false);
         content.addView(closeButton);
 
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button copyButton = new Button(this);
+        copyButton.setText("Copy log");
+        actions.addView(copyButton, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button shareButton = new Button(this);
+        shareButton.setText("Share log");
+        actions.addView(shareButton, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(actions);
+
         logView = new TextView(this);
         logView.setTextSize(13);
+        logView.setText(readExistingLog());
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(logView);
         content.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ));
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(content);
 
         openButton.setOnClickListener(v -> openSession());
         closeButton.setOnClickListener(v -> closeSession());
+        copyButton.setOnClickListener(v -> copyLog());
+        shareButton.setOnClickListener(v -> shareLog());
 
         append("Ready. Root access is requested only when opening a session.");
+    }
+
+    private String readExistingLog() {
+        File file = logFile();
+        if (!file.isFile()) return "";
+        try {
+            return new String(
+                    java.nio.file.Files.readAllBytes(file.toPath()),
+                    StandardCharsets.UTF_8
+            );
+        } catch (IOException error) {
+            return "Could not read previous log: " + error + "\n";
+        }
     }
 
     private void openSession() {
@@ -95,8 +139,7 @@ public final class MainActivity extends Activity {
                 });
             } catch (Throwable error) {
                 mainHandler.post(() -> {
-                    append("FAIL: " + error.getClass().getName()
-                            + ": " + error.getMessage());
+                    appendError("FAIL opening RootCore session", error);
                     openButton.setEnabled(true);
                 });
             }
@@ -119,7 +162,7 @@ public final class MainActivity extends Activity {
                 });
             } catch (Throwable error) {
                 mainHandler.post(() -> {
-                    append("FAIL closing session: " + error.getMessage());
+                    appendError("FAIL closing session", error);
                     openButton.setEnabled(true);
                 });
             }
@@ -127,9 +170,62 @@ public final class MainActivity extends Activity {
     }
 
     private void append(String message) {
-        String time = new SimpleDateFormat("HH:mm:ss", Locale.US)
-                .format(new Date());
-        mainHandler.post(() -> logView.append(time + "  " + message + "\n"));
+        String time = new SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss.SSS", Locale.US
+        ).format(new Date());
+        String line = time + "  " + message + "\n";
+
+        mainHandler.post(() -> {
+            logView.append(line);
+            logView.post(() -> {
+                if (logView.getParent() instanceof ScrollView) {
+                    ((ScrollView) logView.getParent()).fullScroll(ViewGroup.FOCUS_DOWN);
+                }
+            });
+        });
+
+        logExecutor.execute(() -> {
+            try (FileOutputStream output = new FileOutputStream(logFile(), true)) {
+                output.write(line.getBytes(StandardCharsets.UTF_8));
+                output.flush();
+            } catch (IOException error) {
+                android.util.Log.e("RootCoreSmokeTest", "Cannot persist log", error);
+            }
+        });
+    }
+
+    private void appendError(String label, Throwable error) {
+        StringWriter trace = new StringWriter();
+        error.printStackTrace(new PrintWriter(trace));
+        append(label + ": " + error);
+        append(trace.toString());
+    }
+
+    private void copyLog() {
+        logExecutor.execute(() -> {
+            String content = readExistingLog();
+            mainHandler.post(() -> {
+                ClipboardManager clipboard = (ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(ClipData.newPlainText(
+                        "RootCore Smoke Test log", content
+                ));
+                Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
+            });
+        });
+    }
+
+    private void shareLog() {
+        logExecutor.execute(() -> {
+            String content = readExistingLog();
+            mainHandler.post(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, "RootCore Smoke Test log");
+                send.putExtra(Intent.EXTRA_TEXT, content);
+                startActivity(Intent.createChooser(send, "Share RootCore log"));
+            });
+        });
     }
 
     @Override
@@ -141,6 +237,7 @@ public final class MainActivity extends Activity {
             if (current != null) current.close();
         });
         executor.shutdown();
+        logExecutor.shutdown();
         super.onDestroy();
     }
 }
