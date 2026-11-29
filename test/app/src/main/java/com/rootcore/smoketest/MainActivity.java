@@ -1191,7 +1191,6 @@ public final class MainActivity extends Activity {
         return target.execute(request);
     }
 
-    private void run(String name, Test test) {
     private Map<String, RootCoreValue> rawInvokeArguments(
             RootCoreValue objectReference
     ) {
@@ -1209,6 +1208,7 @@ public final class MainActivity extends Activity {
         return args;
     }
 
+    private void run(String name, Test test) {
         append("TEST: " + name);
         try {
             test.run();
