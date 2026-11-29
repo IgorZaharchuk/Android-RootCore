@@ -4,6 +4,15 @@
         android:label="RootCore Smoke Test"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <provider
+            android:name=".SmokeProvider"
+            android:authorities="com.rootcore.smoketest.fixture"
+            android:exported="true" />
+
+        <activity
+            android:name=".ProbeActivity"
+            android:exported="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">

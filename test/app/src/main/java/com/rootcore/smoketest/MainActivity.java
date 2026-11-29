@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.ComponentName;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +19,9 @@ import com.rootcore.RootCore;
 import com.rootcore.RootCoreArguments;
 import com.rootcore.RootCoreException;
 import com.rootcore.RootCorePolicy;
+import com.rootcore.RootCoreRequest;
+import com.rootcore.RootCoreResponse;
+import com.rootcore.RootCoreValue;
 import com.rootcore.RootCoreSession;
 import com.rootcore.RootClass;
 import com.rootcore.RootObject;
@@ -36,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.Set;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -502,8 +507,206 @@ public final class MainActivity extends Activity {
             }
         });
 
-        skip("Provider query and Activity launch",
-                "Requires explicit device-side provider/activity fixtures and policy rules");
+
+        run("External Provider query transfers typed cells and BLOB", () -> {
+            final String authority = "com.rootcore.smoketest.fixture";
+            final String uri = "content://" + authority + "/items";
+
+            RootCorePolicy providerPolicy = RootCorePolicy.builder()
+                    .allowQueryProvider()
+                    .allowProviderAuthority(authority)
+                    .allowUriExtension()
+                    .build();
+
+            RootCoreSession providerSession = RootCore.open(
+                    getApplicationContext(), providerPolicy, 30_000L
+            );
+
+            try {
+                Map<String, RootCoreValue> arguments = new LinkedHashMap<>();
+                arguments.put("uri", RootCoreValue.extension(
+                        "URI", 1, RootCoreValue.of(uri)));
+                arguments.put("projection", RootCoreValue.array(Arrays.asList(
+                        RootCoreValue.of("_id"),
+                        RootCoreValue.of("name"),
+                        RootCoreValue.of("score"),
+                        RootCoreValue.of("payload")
+                )));
+
+                RootCoreResponse response = executeTyped(
+                        providerSession, "QUERY_PROVIDER", arguments);
+
+                check("Provider query response successful", response.isSuccess());
+
+                Map<String, RootCoreValue> result =
+                        response.getResult().asFields();
+
+                List<RootCoreValue> columns =
+                        result.get("columns").asSequence();
+                List<RootCoreValue> rows =
+                        result.get("rows").asSequence();
+
+                check("Provider projection returned four columns",
+                        columns.size() == 4
+                                && "_id".equals(columns.get(0).asString())
+                                && "payload".equals(columns.get(3).asString()));
+
+                check("Provider returned two rows", rows.size() == 2);
+
+                Map<String, RootCoreValue> first = rows.get(0).asFields();
+
+                check("Provider integer cell",
+                        first.get("c0").asLong() == 101L);
+                check("Provider string cell",
+                        "first-row".equals(first.get("c1").asString()));
+                check("Provider numeric cell",
+                        first.get("c2").asLong() == 37L);
+
+                byte[] expectedBlob = new byte[] {
+                        0, 1, 2, 17, 64, 127, (byte) 0xFF
+                };
+                check("Provider BLOB round trip",
+                        Arrays.equals(expectedBlob,
+                                first.get("c3").asByteArray()));
+
+                Map<String, RootCoreValue> second = rows.get(1).asFields();
+                check("Provider second row",
+                        second.get("c0").asLong() == 202L
+                                && "second-row".equals(
+                                        second.get("c1").asString()));
+
+                Map<String, RootCoreValue> invalidArgs =
+                        new LinkedHashMap<>();
+                invalidArgs.put("uri", RootCoreValue.extension(
+                        "URI", 1, RootCoreValue.of(uri)));
+                invalidArgs.put("projection", RootCoreValue.array(
+                        Arrays.asList(RootCoreValue.of("invalid-column!"))));
+
+                RootCoreResponse invalid = executeTyped(
+                        providerSession, "QUERY_PROVIDER", invalidArgs);
+
+                check("Invalid projection rejected",
+                        !invalid.isSuccess()
+                                && "INVALID_ARGUMENT".equals(
+                                        invalid.getError().getCode())
+                                && "QUERY_PROVIDER".equals(
+                                        invalid.getError().getOperation()));
+            } finally {
+                providerSession.close();
+                check("Provider test root process terminated",
+                        providerSession.awaitTermination(25_000L));
+            }
+        });
+
+        run("Explicit Activity launch enforces component, action, flags and extras", () -> {
+            ProbeActivity.reset();
+
+            ComponentName component =
+                    new ComponentName(this, ProbeActivity.class);
+            String action = "com.rootcore.smoketest.PROBE";
+
+            int flags = Intent.FLAG_ACTIVITY_NEW_TASK;
+
+            Map<String, RootCorePolicy.ExtraType> allowedExtras =
+                    new LinkedHashMap<>();
+            allowedExtras.put("probe_text",
+                    RootCorePolicy.ExtraType.STRING);
+            allowedExtras.put("probe_int",
+                    RootCorePolicy.ExtraType.INTEGER);
+            allowedExtras.put("probe_bool",
+                    RootCorePolicy.ExtraType.BOOLEAN);
+
+            RootCorePolicy activityPolicy = RootCorePolicy.builder()
+                    .allowLaunchActivity()
+                    .allowComponentNameExtension()
+                    .allowIntentExtension()
+                    .allowActivity(component, action, flags, allowedExtras)
+                    .build();
+
+            RootCoreSession activitySession = RootCore.open(
+                    getApplicationContext(), activityPolicy, 30_000L
+            );
+
+            try {
+                Map<String, RootCoreValue> componentFields =
+                        new LinkedHashMap<>();
+                componentFields.put("packageName",
+                        RootCoreValue.of(component.getPackageName()));
+                componentFields.put("className",
+                        RootCoreValue.of(component.getClassName()));
+
+                RootCoreValue componentValue = RootCoreValue.extension(
+                        "COMPONENT_NAME", 1,
+                        RootCoreValue.struct(componentFields));
+
+                Map<String, RootCoreValue> extras = new LinkedHashMap<>();
+                extras.put("probe_text", RootCoreValue.of("rootcore-device"));
+                extras.put("probe_int", RootCoreValue.of(731));
+                extras.put("probe_bool", RootCoreValue.of(true));
+
+                Map<String, RootCoreValue> intentFields =
+                        new LinkedHashMap<>();
+                intentFields.put("component", componentValue);
+                intentFields.put("action", RootCoreValue.of(action));
+                intentFields.put("flags", RootCoreValue.of(flags));
+                intentFields.put("extras", RootCoreValue.struct(extras));
+
+                Map<String, RootCoreValue> arguments =
+                        new LinkedHashMap<>();
+                arguments.put("intent", RootCoreValue.extension(
+                        "INTENT", 1, RootCoreValue.struct(intentFields)));
+
+                RootCoreResponse launched = executeTyped(
+                        activitySession, "LAUNCH_ACTIVITY", arguments);
+
+                check("Activity launch operation successful",
+                        launched.isSuccess());
+
+                long deadline = System.nanoTime()
+                        + TimeUnit.SECONDS.toNanos(10);
+
+                while (!ProbeActivity.received
+                        && System.nanoTime() < deadline) {
+                    Thread.sleep(50L);
+                }
+
+                check("Probe Activity received launch",
+                        ProbeActivity.received);
+                check("Activity component matches",
+                        component.flattenToString().equals(
+                                ProbeActivity.receivedComponent));
+                check("Activity action matches",
+                        action.equals(ProbeActivity.receivedAction));
+                check("Activity flags match exactly",
+                        ProbeActivity.receivedFlags == flags);
+                check("Activity string extra matches",
+                        "rootcore-device".equals(
+                                ProbeActivity.receivedText));
+                check("Activity integer extra matches",
+                        ProbeActivity.receivedInt == 731);
+                check("Activity boolean extra matches",
+                        ProbeActivity.receivedBoolean);
+            } finally {
+                activitySession.close();
+                check("Activity test root process terminated",
+                        activitySession.awaitTermination(25_000L));
+            }
+        });
+
+    }
+
+
+    private RootCoreResponse executeTyped(
+            RootCoreSession target,
+            String operation,
+            Map<String, RootCoreValue> arguments
+    ) throws Exception {
+        RootCoreRequest request = new RootCoreRequest(
+                "device-" + UUID.randomUUID(),
+                operation,
+                arguments
+        );
+        return target.execute(request);
     }
 
     private void run(String name, Test test) {
