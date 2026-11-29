@@ -2,17 +2,19 @@
 
 **Android-RootCore** is a typed root execution bridge for Android applications.
 
-It provides a controlled Binder-based communication channel between an Android
-client application and a separate process running with root privileges.
+It provides a Binder-based communication channel between an Android client
+application and a separate process running with root privileges.
 
-RootCore is designed as a passive executor: the client decides when to perform
-an operation and supplies the policy that authorizes the requested capabilities.
+RootCore is a passive executor. The client decides when to perform an
+operation and supplies the policy that authorizes the requested capabilities.
 
 ## Project status
 
-- Version: `0.9.1`
-- Minimum target platform: Android 10 (API 29)
-- Language of the public API: Java
+- Version: `0.9.2`
+- Protocol: version 2
+- Minimum Android version: Android 10 (API 29)
+- Compile SDK: 35
+- Public API language: Java
 - IPC: Android Binder
 - Native code: not required
 
@@ -20,46 +22,59 @@ This is a pre-1.0 release. API and protocol details may evolve.
 
 ## Architecture
 
-RootCore separates the application that requests an operation from the
-privileged process that executes it.
+A client opens a `RootCoreSession` and communicates with a separate root
+process.
 
-The client:
+The client can:
 
-1. Creates a `RootCorePolicy` describing permitted operations.
-2. Opens a `RootCoreSession`.
-3. Sends typed `RootCoreRequest` objects.
-4. Receives typed `RootCoreResponse` objects.
-5. Closes the session when it is no longer needed.
+- Execute typed protocol requests.
+- Create objects from client application classes in the root process.
+- Invoke permitted instance and static methods.
+- Read and write permitted instance and static fields.
+- Query authorized content providers.
+- Launch activities allowed by an exact policy rule.
+- Release remote object references and close the session.
 
-RootCore does not independently decide what an application should do.
-It executes explicitly requested operations that pass the supplied policy.
+A returned `RootObject<T>` or `RootClass<T>` is a remote handle. It is not
+a local instance of the corresponding class.
 
-**Important security model:** the policy is an authorization mechanism for
-RootCore requests. It is not a sandbox for the client application. Code that
-the client deliberately executes with root privileges runs with UID 0.
+The client and root process have separate Java object instances. Methods,
+constructors, class initializers and object cleanup execute in the root
+process when invoked through the corresponding API.
 
 ## Security model
 
-RootCore authorizes access to its own typed request interface. It does not
-sandbox Java code that runs inside the privileged root process.
+**RootCore is not a sandbox for client-supplied code.**
 
-| Granted capability | Consequence under UID 0 |
+The policy controls which RootCore operations are accepted. It does not
+make arbitrary Java code safe to execute with root privileges.
+
+In particular:
+
+| Capability | Consequence |
 |---|---|
-| `QUERY_PROVIDER` + provider authority | Query that provider from the root process |
-| `LAUNCH_ACTIVITY` + exact Activity rule | Launch only the configured component, action, flags and extras |
-| `CREATE_OBJECT` | Execute constructors of client-supplied classes |
-| `INVOKE_METHOD` / `INVOKE_STATIC_METHOD` | Execute client-supplied instance or static methods |
-| `GET_*` / `SET_*` | Read or modify permitted fields; class initialization may execute code |
-| `RELEASE_OBJECT` | Release object references; `AutoCloseable.close()` may execute client code |
+| `QUERY_PROVIDER` | Query an authorized provider from the root process |
+| `LAUNCH_ACTIVITY` | Launch an activity matching an exact policy rule |
+| `CREATE_OBJECT` | Execute a client class constructor as UID 0 |
+| `INVOKE_METHOD` | Execute a client instance method as UID 0 |
+| `INVOKE_STATIC_METHOD` | Execute a client static method as UID 0 |
+| `GET_*` / `SET_*` | Read or modify permitted fields; class initialization may run |
+| `RELEASE_OBJECT` | Release a remote reference; `AutoCloseable.close()` may run |
 
-Object creation, reflection and object cleanup can execute code from the
-client application's ClassLoader with root privileges. A policy restricting
-which RootCore operations are accepted is not a security boundary around
-that code.
+Classes supplied by the client are loaded through the client application's
+ClassLoader. Their code must be trusted by the application developer.
 
-### Recommended minimal Provider policy
+A policy restricting RootCore operations is not a security boundary around
+that code. Do not grant object creation, reflection or field access unless
+the application intentionally needs client code to execute with UID 0.
 
-For an application that only needs to query one Samsung Provider:
+### Deny-all by default
+
+The default policy grants no operations:
+
+    RootCorePolicy policy = RootCorePolicy.denyAll();
+
+Build a policy with only the required capabilities:
 
     RootCorePolicy policy = RootCorePolicy.builder()
         .allowQueryProvider()
@@ -68,144 +83,242 @@ For an application that only needs to query one Samsung Provider:
         .allowUriExtension()
         .build();
 
-Do not grant object creation, reflection or field access unless the
-application intentionally needs client code to execute with UID 0.
-Grant only the operations, authorities and Activity rules that are required.
+Instance methods, static methods, instance fields and static fields have
+separate permissions. Grant only the operations the application needs.
 
-## Protocol
+### Activity rules
 
-Protocol version 2 defines the following 11 operations:
+Activity launch authorization is rule-based. A rule can constrain the
+component, action, flags and allowed extras.
 
-| Operation | Purpose |
-|---|---|
-| `PING` | Check communication |
-| `QUERY_PROVIDER` | Read data from an authorized content provider |
-| `LAUNCH_ACTIVITY` | Launch an authorized activity |
-| `CREATE_OBJECT` | Create an object |
-| `INVOKE_METHOD` | Invoke an allowed method |
-| `INVOKE_STATIC_METHOD` | Invoke an allowed static method |
-| `RELEASE_OBJECT` | Release an object reference |
-| `GET_FIELD` | Read an instance field |
-| `SET_FIELD` | Write an instance field |
-| `GET_STATIC_FIELD` | Read a static field |
-| `SET_STATIC_FIELD` | Write a static field |
-
-Requests and responses use typed values rather than an unrestricted shell
-interface.
-
-`RootCoreValue` supports null and void values, scalar values, strings,
-byte arrays, collections, structured values, object references, and
-reserved extension values.
-
-The `EXTENSION` value type is reserved for protocol evolution. It is not
-a general-purpose extension mechanism in this release.
-
-## Policy
-
-A client supplies a `RootCorePolicy` when opening a session.
-
-The policy can authorize individual operation types, provider authorities,
-activities, and supported value extensions.
-
-The default policy is deny-all:
-
-    RootCorePolicy policy = RootCorePolicy.denyAll();
-
-A policy can be constructed with the builder:
-
-    RootCorePolicy policy = new RootCorePolicy.Builder()
-        .allowQueryProvider()
-        .allowProviderAuthority("com.example.provider")
-        .build();
-
-Only grant capabilities that the client actually needs.
-
-Different parts of an application can use different policies and sessions.
-A single broad permission set is not required.
+Do not grant activity launch access without defining the exact activities
+and arguments the application requires.
 
 ## Opening a session
 
-`RootCore.open()` must not be called from the Android main thread.
-
+`RootCore.open()` must not run on the Android main thread.
 The timeout must be at least 1000 milliseconds.
 
-    RootCorePolicy policy = new RootCorePolicy.Builder()
-        .allowOperation("PING")
-        .build();
+    RootCorePolicy policy = RootCorePolicy.denyAll();
 
     RootCoreSession session =
         RootCore.open(context, policy, 5000L);
 
     try {
-        // Send RootCoreRequest objects through session.execute().
+        int rootUid = session.ping();
     } finally {
         session.close();
     }
 
-The example illustrates session creation and lifecycle. Construct requests
-according to the public request API available in the library.
-
-## Session API
-
-The public session API includes:
-
-- `execute(RootCoreRequest)` — execute a typed request.
-- `close()` — close the session.
-- `awaitTermination(long)` — wait for process termination.
-- `isRootProcessAlive()` — check whether the root process is alive.
-- `isConnected()` — check session connectivity.
-- `getSessionId()` — obtain the session identifier.
+The first root request may trigger a confirmation dialog from the installed
+root manager.
 
 A session should be closed when it is no longer needed.
 
-## Security characteristics
+## Remote objects
 
-RootCore includes the following safeguards:
+Create a remote instance with typed constructor arguments:
+
+    RootCorePolicy policy = RootCorePolicy.builder()
+        .allowCreateObject()
+        .allowInvokeMethod()
+        .allowReleaseObject()
+        .build();
+
+    RootCoreSession session =
+        RootCore.open(context, policy, 5000L);
+
+    RootCoreArguments arguments = RootCoreArguments.builder()
+        .add(String.class, "example")
+        .build();
+
+    RootObject<MyWorker> worker =
+        session.createObject(MyWorker.class, arguments);
+
+    try {
+        String result = worker.invoke(
+            "process",
+            String.class,
+            RootCoreArguments.empty()
+        );
+    } finally {
+        worker.close();
+        session.close();
+    }
+
+The class and its required members must be available to the client
+application's ClassLoader. Constructors and invoked methods execute as UID 0.
+
+`RootObject<T>` supports:
+
+- `invoke(...)` and `invokeObject(...)`
+- `getField(...)` and `getObjectField(...)`
+- `setField(...)`
+- `close()`
+
+A remote object handle belongs to its creating session. Handles from another
+session cannot be used as arguments in the current session.
+
+Multiple handles to the same root-side object share its lifecycle. The object
+is closed after its final reference is released. Active invocations are
+allowed to finish before `AutoCloseable.close()` is called.
+
+## Static members
+
+Use `RootClass<T>` for static member access:
+
+    RootCorePolicy policy = RootCorePolicy.builder()
+        .allowInvokeStaticMethod()
+        .allowGetStaticField()
+        .allowSetStaticField()
+        .build();
+
+    RootCoreSession session =
+        RootCore.open(context, policy, 5000L);
+
+    RootClass<MyWorker> workerClass =
+        session.getClass(MyWorker.class);
+
+    try {
+        int value = workerClass.invokeStatic(
+            "calculate",
+            Integer.class,
+            RootCoreArguments.builder()
+                .add(int.class, 2)
+                .add(int.class, 3)
+                .build()
+        );
+    } finally {
+        session.close();
+    }
+
+Static operations require their own policy grants. An instance-method grant
+does not authorize static method invocation, and instance field permissions
+do not authorize static field access.
+
+## Typed arguments and values
+
+`RootCoreArguments` describes parameter types and values explicitly:
+
+    RootCoreArguments arguments = RootCoreArguments.builder()
+        .add(String.class, "text")
+        .add(int.class, 42)
+        .build();
+
+Supported values include null, primitive wrappers, strings, byte arrays,
+arrays, lists, sets, maps with string keys and `RootObject` references.
+
+Numeric arguments are not implicitly converted between primitive types.
+Pass values matching the declared parameter types.
+
+Recursive value graphs are bounded. Cyclic containers, excessive nesting,
+oversized collections, strings and byte arrays are rejected.
+
+For lower-level protocol access, use `RootCoreRequest`, `RootCoreResponse`
+and `RootCoreValue` with `RootCoreSession.execute()`.
+
+## Typed operations
+
+Protocol v2 defines 11 operations:
+
+| Operation | Purpose |
+|---|---|
+| `PING` | Check the root process and Binder connection |
+| `QUERY_PROVIDER` | Query an authorized content provider |
+| `LAUNCH_ACTIVITY` | Launch an activity allowed by policy |
+| `CREATE_OBJECT` | Create a client class instance in the root process |
+| `INVOKE_METHOD` | Invoke an instance method |
+| `INVOKE_STATIC_METHOD` | Invoke a static method |
+| `RELEASE_OBJECT` | Release a remote object reference |
+| `GET_FIELD` | Read an instance field |
+| `SET_FIELD` | Write an instance field |
+| `GET_STATIC_FIELD` | Read a static field |
+| `SET_STATIC_FIELD` | Write a static field |
+
+Requests and responses use typed values. RootCore does not expose a general
+purpose shell or arbitrary command execution interface.
+
+## Session lifecycle and errors
+
+`RootCoreSession` provides:
+
+- `execute(RootCoreRequest)`
+- `ping()`
+- `createObject(Class<T>)`
+- `createObject(Class<T>, RootCoreArguments)`
+- `getClass(Class<T>)`
+- `close()`
+- `awaitTermination(long)`
+- `isRootProcessAlive()`
+- `isConnected()`
+- `getSessionId()`
+
+Typed operation failures are returned in `RootCoreResponse`.
+`RootCoreException` exposes the error code, remote type, operation and
+structured details when a typed API operation fails.
+
+Binder death closes the client session. A new session can be opened
+independently after the previous session has terminated.
+
+RootCore manages the root process for the lifetime of its session. It does
+not require a permanent daemon or background watcher.
+
+## Security safeguards
+
+RootCore includes:
 
 - Deny-all policy by default.
 - Per-operation authorization.
 - Provider authority restrictions.
-- Activity restrictions.
+- Exact Activity rules for component, action, flags and extras.
 - Typed request and response values.
-- Constrained object reflection.
-- Binder-based client authentication with a reverse callback.
-- Additional broadcast sender UID verification on Android 14 (API 34) and newer.
-- Bounded timeouts and session lifecycle management.
-- Private short-lived configuration transfer rather than passing session
-  configuration through process command-line arguments.
+- Constrained reflection and class-loader origin checks.
+- Binder client authentication using a reverse callback.
+- Root sender UID verification for broadcasts on Android 14 (API 34) and
+  newer.
+- Bounded policy, configuration and value payloads.
+- Bounded operation concurrency and Binder call timeouts.
+- Binder death handling and bounded session cleanup.
+- Private short-lived bootstrap configuration transfer.
 - Provider projection validation.
+- Object handle ownership and lifecycle tracking.
 
-Object reflection is constrained to classes available through the client
-ClassLoader and to the relevant declaring-class origin.
-
-These mechanisms restrict RootCore's own request interface. They do not make
-arbitrary code running as UID 0 safe.
+These safeguards protect RootCore's own request interface. They do not
+sandbox trusted client code executing with UID 0.
 
 ## Deliberate limitations
 
-RootCore does not expose a general-purpose command execution interface.
-
-The library does not provide built-in arbitrary:
+RootCore does not provide built-in arbitrary:
 
 - Shell commands or scripts.
 - `exec` operations.
-- System settings modification.
-- System property modification.
+- Java bytecode execution supplied as arbitrary payloads.
+- System settings or system property modification.
 - Service management.
 - Broadcast sending.
-- Shizuku or ADB fallback execution.
+- Shizuku, ADB or other fallback execution.
 
-Applications should use explicit typed operations and narrowly scoped policies.
+Applications should implement required functionality as explicit typed
+operations and grant narrowly scoped policies.
 
 ## Root environment
 
-RootCore is intended to work with Android root environments that can start
-a process with root privileges.
+RootCore requires a root environment capable of starting a process with
+root privileges.
 
-Compatibility with individual root managers and Android releases depends on
-their behavior and must be verified on actual devices. The API 29+ target
-does not imply that every Android version, device, or root manager has been
-exhaustively tested.
+Compatibility with individual root managers, Android releases and devices
+must be verified on actual hardware. API 29+ is the minimum platform
+requirement; it does not mean every device or root manager has been tested.
+
+## Build and verification
+
+The project is built through the repository's GitHub Actions workflow.
+The workflow builds the Release artifacts, runs unit tests, verifies the
+minified bootstrap entry point and produces the RootCore AAR and Smoke Test
+APK.
+
+Device smoke tests are required to verify Binder lifecycle, root execution,
+policy enforcement and Android framework interactions on actual hardware.
 
 ## License
 
