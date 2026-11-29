@@ -982,6 +982,19 @@ public final class RootCoreSession implements AutoCloseable {
             String sessionId,
             String encodedPolicy
     ) throws IOException {
+        if (sessionId == null || sessionId.isEmpty()
+                || encodedPolicy == null
+                || encodedPolicy.isEmpty()
+                || encodedPolicy.length() > 90 * 1024) {
+            throw new IOException("Invalid or oversized Root Core bootstrap config");
+        }
+
+        byte[] data = (sessionId + '\n' + encodedPolicy + '\n')
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (data.length > 128 * 1024) {
+            throw new IOException("Root Core bootstrap config is too large");
+        }
+
         File directory = new File(context.getFilesDir(), "rootcore");
         if (!directory.isDirectory() && !directory.mkdirs()
                 && !directory.isDirectory()) {
@@ -990,8 +1003,6 @@ public final class RootCoreSession implements AutoCloseable {
 
         File config = File.createTempFile("session-", ".cfg", directory);
         try (FileOutputStream output = new FileOutputStream(config)) {
-            byte[] data = (sessionId + '\n' + encodedPolicy + '\n')
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
             output.write(data);
             output.getFD().sync();
         } catch (Throwable error) {
@@ -1000,7 +1011,6 @@ public final class RootCoreSession implements AutoCloseable {
             throw new IOException("Cannot write Root Core bootstrap config", error);
         }
 
-        // The parent directory is app-private; root can read the file.
         config.setReadable(false, false);
         config.setWritable(false, false);
         config.setReadable(true, true);

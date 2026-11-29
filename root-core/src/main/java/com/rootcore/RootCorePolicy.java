@@ -17,6 +17,9 @@ import java.util.Set;
 
 public final class RootCorePolicy {
 
+    private static final int MAX_POLICY_BYTES = 64 * 1024;
+    private static final int MAX_ENCODED_POLICY_CHARS = 90 * 1024;
+
     public enum ExtraType {
         STRING,
         BOOLEAN,
@@ -211,13 +214,23 @@ public final class RootCorePolicy {
         if (encoded == null || encoded.isEmpty()) {
             throw new IllegalArgumentException("RootCore policy is empty");
         }
+        if (encoded.length() > MAX_ENCODED_POLICY_CHARS) {
+            throw new IllegalArgumentException("RootCore policy is too large");
+        }
 
         try {
-            String source = new String(
-                    Base64.decode(encoded, Base64.URL_SAFE | Base64.NO_WRAP),
-                    StandardCharsets.UTF_8
+            byte[] decoded = Base64.decode(
+                    encoded, Base64.URL_SAFE | Base64.NO_WRAP
             );
+            if (decoded.length > MAX_POLICY_BYTES) {
+                throw new IllegalArgumentException("RootCore policy is too large");
+            }
 
+            String source = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(decoded))
+                    .toString();
             JSONObject json = new JSONObject(source);
             JSONArray providers = json.getJSONArray("providers");
             JSONArray activities = json.getJSONArray("activities");

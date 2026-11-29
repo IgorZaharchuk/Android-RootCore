@@ -172,6 +172,8 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
     @Override
     public Bundle execute(Bundle encodedRequest) throws RemoteException {
+        enforceClient();
+
         String requestId = safeEnvelopeString(
                 encodedRequest, "requestId", "unknown"
         );

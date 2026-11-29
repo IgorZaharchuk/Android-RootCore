@@ -4,10 +4,9 @@ import android.content.Context;
 import android.os.Looper;
 import android.os.UserHandle;
 
-import java.io.BufferedReader;
 import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Method;
 
@@ -83,20 +82,55 @@ public final class RootServerMain {
     private static String[] readSessionConfig(String path)
             throws Exception {
         File file = new File(path);
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                        new FileInputStream(file),
-                        StandardCharsets.UTF_8
-                )
-        )) {
-            String sessionId = reader.readLine();
-            String policy = reader.readLine();
-
-            if (sessionId == null || sessionId.trim().isEmpty()
-                    || policy == null || policy.isEmpty()
-                    || reader.readLine() != null) {
+        try {
+            if (!file.isFile() || file.length() <= 0
+                    || file.length() > 128 * 1024) {
                 throw new IllegalArgumentException(
-                        "Invalid Root Core bootstrap config"
+                        "Invalid Root Core bootstrap config size"
+                );
+            }
+
+            byte[] buffer = new byte[4096];
+            int total = 0;
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            try (FileInputStream input = new FileInputStream(file)) {
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                    if (total > 128 * 1024) {
+                        throw new IllegalArgumentException(
+                                "Root Core bootstrap config is too large"
+                        );
+                    }
+                    output.write(buffer, 0, count);
+                }
+            }
+
+            String content = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(output.toByteArray()))
+                    .toString();
+            int firstNewline = content.indexOf('\n');
+            int secondNewline = firstNewline < 0
+                    ? -1 : content.indexOf('\n', firstNewline + 1);
+
+            if (firstNewline <= 0
+                    || secondNewline != content.length() - 1
+                    || content.indexOf('\n', secondNewline + 1) != -1) {
+                throw new IllegalArgumentException(
+                        "Invalid Root Core bootstrap config format"
+                );
+            }
+
+            String sessionId = content.substring(0, firstNewline);
+            String policy = content.substring(firstNewline + 1, secondNewline);
+
+            if (!sessionId.matches(
+                    "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+            ) || policy.isEmpty() || policy.length() > 90 * 1024) {
+                throw new IllegalArgumentException(
+                        "Invalid Root Core bootstrap config values"
                 );
             }
 
