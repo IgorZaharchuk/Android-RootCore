@@ -97,14 +97,14 @@ public final class SmokeFixture {
     }
 
     public Child createChild(String name) {
+        child = new Child(name);
+        return child;
+    }
+
     public List<Object> selfReferentialList() {
         List<Object> result = new ArrayList<>();
         result.add(result);
         return result;
-    }
-
-        child = new Child(name);
-        return child;
     }
 
     public void attachChild(Child value) {
