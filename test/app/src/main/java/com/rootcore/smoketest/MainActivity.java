@@ -891,7 +891,7 @@ public final class MainActivity extends Activity {
             AtomicInteger unexpectedErrors = new AtomicInteger();
 
             try {
-                RootObject<SmokeFixture> object =
+                RootObject<SmokeFixture> fixtureObject =
                         target.createObject(SmokeFixture.class);
                 RootClass<SmokeFixture> type =
                         target.getClass(SmokeFixture.class);
@@ -910,7 +910,7 @@ public final class MainActivity extends Activity {
                                         "Concurrent start barrier timed out");
                             }
 
-                            object.invoke(
+                            fixtureObject.invoke(
                                     "holdConcurrent",
                                     Void.class,
                                     RootCoreArguments.builder()
@@ -963,7 +963,7 @@ public final class MainActivity extends Activity {
                             + "before the RootCore gate.");
                 }
 
-                object.close();
+                fixtureObject.close();
             } finally {
                 start.countDown();
                 pool.shutdownNow();
