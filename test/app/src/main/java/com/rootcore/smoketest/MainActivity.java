@@ -709,6 +709,8 @@ public final class MainActivity extends Activity {
                 check("Activity test root process terminated",
                         activitySession.awaitTermination(25_000L));
             }
+        });
+
         run("Provider rejects an ungranted authority", () -> {
             String allowedAuthority = "com.rootcore.smoketest.fixture";
             String deniedUri =
@@ -969,8 +971,6 @@ public final class MainActivity extends Activity {
                 check("Concurrent gate session terminates",
                         target.awaitTermination(25_000L));
             }
-        });
-
         });
 
     }
