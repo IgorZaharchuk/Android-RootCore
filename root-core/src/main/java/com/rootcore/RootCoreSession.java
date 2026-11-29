@@ -338,6 +338,7 @@ public final class RootCoreSession implements AutoCloseable {
         } catch (Throwable error) {
             RootCoreSession failedSession = sessionRef.getAndSet(null);
             if (failedSession != null) {
+                // The session owns receiver, Binder and process cleanup.
                 failedSession.close();
             } else {
                 IRootCoreManager candidate = remoteRef.getAndSet(null);
@@ -348,15 +349,18 @@ public final class RootCoreSession implements AutoCloseable {
                         error.addSuppressed(closeError);
                     }
                 }
+
+                try {
+                    context.unregisterReceiver(receiver);
+                } catch (Throwable ignored) {
+                }
+
+                if (process != null) terminateProcess(process);
+                receiverThread.quitSafely();
             }
 
             tokenRef.set(null);
             deathRef.set(null);
-
-            try {
-                context.unregisterReceiver(receiver);
-            } catch (Throwable ignored) {
-            }
 
             if (configFile.exists() && !configFile.delete()) {
                 android.util.Log.w(
@@ -364,8 +368,6 @@ public final class RootCoreSession implements AutoCloseable {
                 );
             }
 
-            if (process != null) terminateProcess(process);
-            receiverThread.quitSafely();
             throw error;
         }
     }

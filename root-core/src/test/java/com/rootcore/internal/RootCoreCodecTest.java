@@ -1,0 +1,177 @@
+package com.rootcore.internal;
+
+import android.os.Bundle;
+
+import com.rootcore.RootCoreRequest;
+import com.rootcore.RootCoreResponse;
+import com.rootcore.RootCoreValue;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
+public final class RootCoreCodecTest {
+
+    @Test
+    public void requestRoundTripsNestedTypedValues() {
+        Map<String, RootCoreValue> nested = new LinkedHashMap<>();
+        nested.put("name", RootCoreValue.of("root"));
+        nested.put("enabled", RootCoreValue.of(true));
+        nested.put("items", RootCoreValue.list(Arrays.asList(
+                RootCoreValue.of(7),
+                RootCoreValue.nullValue(),
+                RootCoreValue.of("value")
+        )));
+        nested.put("array", RootCoreValue.array(
+                Arrays.asList(RootCoreValue.of("a"), RootCoreValue.of("b")),
+                "java.lang.String"
+        ));
+        nested.put("set", RootCoreValue.set(Arrays.asList(
+                RootCoreValue.of("one"),
+                RootCoreValue.of("two")
+        )));
+        nested.put("object", RootCoreValue.objectRef(
+                "object-1", "session-1", "com.example.RootObject"
+        ));
+        nested.put("extension", RootCoreValue.extension(
+                "URI", 1, RootCoreValue.of("content://example/items")
+        ));
+
+        RootCoreRequest original = new RootCoreRequest(
+                "request-1", "QUERY_PROVIDER", nested
+        );
+
+        RootCoreRequest decoded = RootCoreCodec.decodeRequest(
+                RootCoreCodec.encodeRequest(original)
+        );
+
+        assertEquals(original.getProtocolVersion(), decoded.getProtocolVersion());
+        assertEquals("request-1", decoded.getRequestId());
+        assertEquals("QUERY_PROVIDER", decoded.getOperation());
+
+        Map<String, RootCoreValue> fields = decoded.getArguments();
+        assertEquals("root", fields.get("name").asString());
+        assertTrue(fields.get("enabled").asBoolean());
+
+        List<RootCoreValue> items = fields.get("items").asSequence();
+        assertEquals(3, items.size());
+        assertEquals(7, items.get(0).asInt());
+        assertEquals(RootCoreValue.Kind.NULL, items.get(1).getKind());
+
+        RootCoreValue array = fields.get("array");
+        assertEquals("java.lang.String", array.getComponentTypeName());
+        assertEquals("b", array.asSequence().get(1).asString());
+
+        assertEquals(RootCoreValue.Kind.SET, fields.get("set").getKind());
+        assertEquals("object-1",
+                fields.get("object").asFields().get("objectId").asString());
+        assertEquals("URI",
+                fields.get("extension").asFields().get("typeId").asString());
+    }
+
+    @Test
+    public void successfulResponseRoundTrips() {
+        RootCoreResponse original = RootCoreResponse.success(
+                "request-2",
+                RootCoreValue.map(new LinkedHashMap<String, RootCoreValue>() {{
+                    put("result", RootCoreValue.of(42));
+                }})
+        );
+
+        RootCoreResponse decoded = RootCoreCodec.decodeResponse(
+                RootCoreCodec.encodeResponse(original)
+        );
+
+        assertTrue(decoded.isSuccess());
+        assertEquals("request-2", decoded.getRequestId());
+        assertEquals(42,
+                decoded.getResult().asFields().get("result").asInt());
+    }
+
+    @Test
+    public void structuredFailureResponseRoundTrips() {
+        Map<String, RootCoreValue> details = new LinkedHashMap<>();
+        details.put("field", RootCoreValue.of("name"));
+
+        RootCoreResponse original = RootCoreResponse.failure(
+                "request-3",
+                new RootCoreResponse.Error(
+                        "INVOCATION_FAILED",
+                        "java.lang.IllegalArgumentException",
+                        "Invalid argument",
+                        "INVOKE_METHOD",
+                        details
+                )
+        );
+
+        RootCoreResponse decoded = RootCoreCodec.decodeResponse(
+                RootCoreCodec.encodeResponse(original)
+        );
+
+        assertFalse(decoded.isSuccess());
+        assertEquals("request-3", decoded.getRequestId());
+        assertEquals("INVOCATION_FAILED", decoded.getError().getCode());
+        assertEquals("INVOKE_METHOD", decoded.getError().getOperation());
+        assertEquals("name",
+                decoded.getError().getDetails().get("field").asString());
+    }
+
+    @Test
+    public void unsupportedProtocolVersionIsRejected() {
+        Bundle request = new Bundle();
+        request.putInt("version", 999);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> RootCoreCodec.decodeRequest(request));
+    }
+
+    @Test
+    public void oversizedStringIsRejectedBeforeParcelEncoding() {
+        String oversized = repeat('x', RootCoreCodec.MAX_STRING_BYTES + 1);
+
+        Map<String, RootCoreValue> fields = new LinkedHashMap<>();
+        fields.put("value", RootCoreValue.of(oversized));
+
+        RootCoreRequest request = new RootCoreRequest(
+                "request-4", "PING", fields
+        );
+
+        assertThrows(IllegalArgumentException.class,
+                () -> RootCoreCodec.encodeRequest(request));
+    }
+
+    @Test
+    public void oversizedCollectionIsRejected() {
+        List<RootCoreValue> values = new ArrayList<>();
+        for (int i = 0; i <= RootCoreCodec.MAX_COLLECTION_ITEMS; i++) {
+            values.add(RootCoreValue.of(i));
+        }
+
+        Map<String, RootCoreValue> fields = new LinkedHashMap<>();
+        fields.put("items", RootCoreValue.list(values));
+
+        RootCoreRequest request = new RootCoreRequest(
+                "request-5", "PING", fields
+        );
+
+        assertThrows(IllegalArgumentException.class,
+                () -> RootCoreCodec.encodeRequest(request));
+    }
+
+    private static String repeat(char value, int count) {
+        char[] chars = new char[count];
+        Arrays.fill(chars, value);
+        return new String(chars);
+    }
+}
