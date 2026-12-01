@@ -116,6 +116,13 @@ public final class RootCoreValue {
     }
 
     public static RootCoreValue objectRef(String objectId, String sessionId, String typeName) {
+        if (objectId == null || objectId.isEmpty()
+                || sessionId == null || sessionId.isEmpty()
+                || typeName == null || typeName.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Object ID, session ID and type name must be non-empty"
+            );
+        }
         LinkedHashMap<String, RootCoreValue> ref = new LinkedHashMap<>();
         ref.put("objectId", of(Objects.requireNonNull(objectId, "objectId")));
         ref.put("sessionId", of(Objects.requireNonNull(sessionId, "sessionId")));
