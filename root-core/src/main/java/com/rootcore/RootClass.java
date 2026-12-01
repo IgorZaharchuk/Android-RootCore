@@ -143,8 +143,7 @@ public final class RootClass<T> {
                 arguments == null ? RootCoreArguments.empty() : arguments
         );
 
-        if (result.getKind() == RootCoreValue.Kind.NULL
-                || result.getKind() == RootCoreValue.Kind.VOID) {
+        if (result.getKind() == RootCoreValue.Kind.NULL) {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
