@@ -10,8 +10,8 @@ operation and supplies the policy that authorizes the requested capabilities.
 
 ## Project status
 
-- Version: `0.11.0`
-- Protocol: version 3
+- Version: `0.12.0`
+- Protocol: version 4
 - Minimum Android version: Android 10 (API 29)
 - Compile SDK: 35
 - Public API language: Java
@@ -57,8 +57,12 @@ In particular:
 | `WRITE` | Modify instance and static fields |
 | Handle release | Always permitted for references owned by the current session; `AutoCloseable.close()` may run |
 
-Classes supplied by the client are loaded through the client application's
-ClassLoader. Their code must be trusted by the application developer.
+Classes are resolved through the application ClassLoader and its parent
+loaders, so application, dependency, Java and Android framework classes can
+be selected by name. RootCore API and implementation classes remain excluded.
+Their code and every invoked platform method must be trusted by the application
+developer. `INVOKE` can reach powerful APIs such as `Runtime.exec()`; RootCore
+does not wrap that access in a separate shell capability.
 
 A policy restricting RootCore operations is not a security boundary around
 that code. Do not grant object creation, reflection or field access unless
@@ -133,14 +137,14 @@ Create a remote instance with typed constructor arguments:
         session.close();
     }
 
-The class and its required members must be available to the client
-application's ClassLoader. RootCore API, implementation and IPC classes are
-reserved and cannot be selected as remote targets. Methods and fields declared
-by application-loaded classes, including classes from dependencies loaded by
-that ClassLoader, are available. For
-parent-loaded platform collection objects, only the documented public
-`java.util` interfaces are exposed; arbitrary parent-loaded platform members
-remain inaccessible. Constructors and invoked methods execute as UID 0.
+The class must be resolvable through the client application's ClassLoader,
+including its parent loaders. Application classes, dependencies, Java classes
+and Android framework classes can be selected. RootCore API and implementation
+classes are reserved and cannot be selected as remote targets. Methods and
+fields are resolved across class hierarchies and interfaces. Private members
+are attempted through reflection; Android hidden-API enforcement, runtime
+access checks and final-field restrictions may still prevent access. Constructors
+and invoked methods execute as UID 0.
 
 `RootObject<T>` supports:
 
@@ -261,7 +265,8 @@ purpose shell or arbitrary command execution interface.
 - `ping()`
 - `createObject(Class<T>)`
 - `createObject(Class<T>, RootCoreArguments)`
-- `getClass(Class<T>)`
+- `getClass(Class<T>)` and `getClass(String)`
+- `createObject(String)` and `createObject(String, RootCoreArguments)`
 - `close()`
 - `awaitTermination(long)`
 - `isRootProcessAlive()`
@@ -285,7 +290,7 @@ RootCore includes:
 - Deny-all policy by default.
 - Capability-based authorization for create, invoke, read and write.
 - Typed request and response values.
-- Constrained reflection and class-loader origin checks.
+- Reflection restricted only from targeting RootCore's own API and implementation classes.
 - Binder client authentication using a reverse callback.
 - Root sender UID verification for broadcasts on Android 14 (API 34) and
   newer.
@@ -310,8 +315,11 @@ RootCore does not provide built-in arbitrary:
 - Broadcast sending.
 - Shizuku, ADB or other fallback execution.
 
-Applications should implement required functionality as explicit typed
-operations and grant narrowly scoped policies.
+Applications should grant only the broad capabilities they actually need.
+Because `INVOKE` permits methods on any resolvable class, it can indirectly
+reach process execution and other privileged platform APIs. RootCore does not
+provide a dedicated shell protocol, but the capability model is not a sandbox
+or a fine-grained method allowlist.
 
 ## Root environment
 

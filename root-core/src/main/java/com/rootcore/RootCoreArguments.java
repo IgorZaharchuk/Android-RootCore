@@ -13,11 +13,11 @@ import java.util.Map;
  * arguments can be resolved unambiguously on the root side.
  */
 public final class RootCoreArguments {
-    private final List<Class<?>> parameterTypes;
+    private final List<String> parameterTypeNames;
     private final List<Object> values;
 
-    private RootCoreArguments(List<Class<?>> types, List<Object> values) {
-        this.parameterTypes = new ArrayList<>(types);
+    private RootCoreArguments(List<String> typeNames, List<Object> values) {
+        this.parameterTypeNames = new ArrayList<>(typeNames);
         this.values = new ArrayList<>(values);
     }
 
@@ -29,8 +29,8 @@ public final class RootCoreArguments {
         return builder().build();
     }
 
-    List<Class<?>> parameterTypes() {
-        return new ArrayList<>(parameterTypes);
+    List<String> parameterTypeNames() {
+        return new ArrayList<>(parameterTypeNames);
     }
 
     private static final int MAX_NESTING_DEPTH = 16;
@@ -82,7 +82,8 @@ public final class RootCoreArguments {
         for (int i = 0; i < values.size(); i++) {
             Object value = values.get(i);
             if (value instanceof RootCallbackRef
-                    && !parameterTypes.get(i).isAssignableFrom(RootCallback.class)) {
+                    && !RootCallback.class.getName().equals(parameterTypeNames.get(i))
+                    && !Object.class.getName().equals(parameterTypeNames.get(i))) {
                 throw new IllegalArgumentException(
                         "Callback reference requires RootCallback or a compatible parameter type"
                 );
@@ -260,20 +261,31 @@ public final class RootCoreArguments {
     }
 
     public static final class Builder {
-        private final List<Class<?>> types = new ArrayList<>();
+        private final List<String> typeNames = new ArrayList<>();
         private final List<Object> values = new ArrayList<>();
 
         public Builder add(Class<?> parameterType, Object value) {
             if (parameterType == null) {
                 throw new IllegalArgumentException("Parameter type is null");
             }
-            types.add(parameterType);
+            typeNames.add(typeName(parameterType));
+            values.add(value);
+            return this;
+        }
+
+        /** Adds an argument using a fully qualified class name. */
+        public Builder add(String parameterTypeName, Object value) {
+            if (parameterTypeName == null || parameterTypeName.trim().isEmpty()
+                    || parameterTypeName.length() > 512) {
+                throw new IllegalArgumentException("Parameter type name is empty or too long");
+            }
+            typeNames.add(parameterTypeName.trim());
             values.add(value);
             return this;
         }
 
         public RootCoreArguments build() {
-            return new RootCoreArguments(types, values);
+            return new RootCoreArguments(typeNames, values);
         }
     }
 }

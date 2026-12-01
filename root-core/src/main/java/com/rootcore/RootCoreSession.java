@@ -587,20 +587,25 @@ public final class RootCoreSession implements AutoCloseable {
             RootCoreArguments arguments
     ) throws RemoteException {
         if (type == null) throw new IllegalArgumentException("Class is null");
+        return createObject(RootCoreArguments.typeName(type), arguments);
+    }
+
+    /** Creates an instance using a fully qualified class name. */
+    public <T> RootObject<T> createObject(
+            String className,
+            RootCoreArguments arguments
+    ) throws RemoteException {
+        validateClassName(className);
         RootCoreArguments actual = arguments == null
                 ? RootCoreArguments.empty() : arguments;
-
         Map<String, RootCoreValue> args = new LinkedHashMap<>();
-        args.put("className", RootCoreValue.of(
-                RootCoreArguments.typeName(type)
-        ));
+        args.put("className", RootCoreValue.of(className.trim()));
         args.put("parameterTypes", RootCoreValue.array(
-                encodeTypeNames(actual.parameterTypes())
+                encodeTypeNames(actual.parameterTypeNames())
         ));
         args.put("arguments", RootCoreValue.array(
                 actual.encodedValues(sessionId)
         ));
-
         RootCoreValue result = executeApiOperation("CREATE_OBJECT", args);
         return new RootObject<>(this, result);
     }
@@ -610,23 +615,37 @@ public final class RootCoreSession implements AutoCloseable {
         return createObject(type, RootCoreArguments.empty());
     }
 
-    /**
-     * Returns a remote class handle for static member access.
-     */
+    public <T> RootObject<T> createObject(String className)
+            throws RemoteException {
+        return createObject(className, RootCoreArguments.empty());
+    }
+
+    /** Returns a remote class handle for static member access. */
     public <T> RootClass<T> getClass(Class<T> type) {
-        if (type == null) {
-            throw new IllegalArgumentException("Class is null");
-        }
+        if (type == null) throw new IllegalArgumentException("Class is null");
+        return getClass(RootCoreArguments.typeName(type));
+    }
+
+    /** Returns a remote class handle by fully qualified class name. */
+    public <T> RootClass<T> getClass(String className) {
+        validateClassName(className);
         if (!isOpen()) {
             throw new IllegalStateException("RootCore session is closed");
         }
-        return new RootClass<>(this, type);
+        return new RootClass<>(this, className.trim());
     }
 
-    private List<RootCoreValue> encodeTypeNames(List<Class<?>> types) {
+    private static void validateClassName(String className) {
+        if (className == null || className.trim().isEmpty()
+                || className.length() > 512) {
+            throw new IllegalArgumentException("Class name is empty or too long");
+        }
+    }
+
+    private List<RootCoreValue> encodeTypeNames(List<String> typeNames) {
         List<RootCoreValue> result = new ArrayList<>();
-        for (Class<?> type : types) {
-            result.add(RootCoreValue.of(RootCoreArguments.typeName(type)));
+        for (String typeName : typeNames) {
+            result.add(RootCoreValue.of(typeName));
         }
         return result;
     }
@@ -640,7 +659,7 @@ public final class RootCoreSession implements AutoCloseable {
         args.put("object", object);
         args.put("methodName", RootCoreValue.of(methodName));
         args.put("parameterTypes", RootCoreValue.array(
-                encodeTypeNames(arguments.parameterTypes())
+                encodeTypeNames(arguments.parameterTypeNames())
         ));
         args.put("arguments", RootCoreValue.array(
                 arguments.encodedValues(sessionId)
@@ -709,7 +728,7 @@ public final class RootCoreSession implements AutoCloseable {
         args.put("className", RootCoreValue.of(className));
         args.put("methodName", RootCoreValue.of(methodName));
         args.put("parameterTypes", RootCoreValue.array(
-                encodeTypeNames(arguments.parameterTypes())
+                encodeTypeNames(arguments.parameterTypeNames())
         ));
         args.put("arguments", RootCoreValue.array(
                 arguments.encodedValues(sessionId)

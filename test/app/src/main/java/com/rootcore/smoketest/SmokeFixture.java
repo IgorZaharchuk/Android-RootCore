@@ -43,6 +43,8 @@ public final class SmokeFixture {
 
     public int counter;
     public String label;
+    private String secret = "private-before";
+    private final int immutableValue = 73;
     public Child child;
     public static int staticCounter = 17;
     public static String staticLabel = "rootcore";
@@ -54,6 +56,10 @@ public final class SmokeFixture {
     public SmokeFixture(int initial) {
         counter = initial;
         label = "fixture";
+    }
+
+    private String privateEcho(String value) {
+        return secret + ":" + value;
     }
 
     public int add(int value) {

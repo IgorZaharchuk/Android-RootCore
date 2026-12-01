@@ -12,11 +12,16 @@ public final class RootClass<T> {
     private final String className;
 
     RootClass(RootCoreSession session, Class<T> type) {
-        if (session == null || type == null) {
-            throw new IllegalArgumentException("Session or class is null");
+        this(session, type == null ? null : RootCoreArguments.typeName(type));
+    }
+
+    RootClass(RootCoreSession session, String className) {
+        if (session == null || className == null || className.trim().isEmpty()
+                || className.length() > 512) {
+            throw new IllegalArgumentException("Session or class name is invalid");
         }
         this.session = session;
-        this.className = RootCoreArguments.typeName(type);
+        this.className = className.trim();
     }
 
     public String getTypeName() {

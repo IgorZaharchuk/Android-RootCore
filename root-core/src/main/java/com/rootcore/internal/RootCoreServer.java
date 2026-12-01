@@ -482,7 +482,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                         "CREATE_OBJECT requires a concrete, non-array class"
                 );
             }
-            requireClientClassOrigin(type);
+            requireRemoteTargetClass(type);
             Class<?>[] parameterTypes = typeArray(args.get("parameterTypes"));
             Object[] values = objectArray(args.get("arguments"), parameterTypes, leases);
 
@@ -524,15 +524,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             Method method;
             try {
                 method = findMethod(entry.type(), methodName, parameterTypes);
-                requireClientClassOrigin(method.getDeclaringClass());
+                requireRemoteTargetClass(method.getDeclaringClass());
             } catch (SecurityException notClientMethod) {
                 method = findSafeCollectionMethod(
                         target, methodName, parameterTypes
                 );
                 if (method == null) throw notClientMethod;
-            }
-            if (method.getDeclaringClass() == Object.class) {
-                throw new SecurityException("Object base methods are not callable");
             }
             if (java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
                 throw new SecurityException(
@@ -559,7 +556,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         List<ObjectEntry> leases = new ArrayList<>();
         try {
             Class<?> type = loadClientType(stringArg(args, "className"));
-            requireClientClassOrigin(type);
+            requireRemoteTargetClass(type);
 
             String methodName = stringArg(args, "methodName");
             Class<?>[] parameterTypes =
@@ -569,17 +566,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             );
 
             Method method = findMethod(type, methodName, parameterTypes);
-            requireClientClassOrigin(method.getDeclaringClass());
+            requireRemoteTargetClass(method.getDeclaringClass());
 
             if (!java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
                 throw new IllegalArgumentException(
                         "Method is not static: " + methodName
-                );
-            }
-
-            if (method.getDeclaringClass() == Object.class) {
-                throw new SecurityException(
-                        "Object base methods are not callable"
                 );
             }
 
@@ -664,7 +655,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
             String name = stringArg(args, "fieldName");
             java.lang.reflect.Field field = findField(entry.type(), name);
-            requireClientClassOrigin(field.getDeclaringClass());
+            requireRemoteTargetClass(field.getDeclaringClass());
 
             if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 throw new IllegalArgumentException("Use GET_STATIC_FIELD for static fields");
@@ -709,13 +700,10 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
             String name = stringArg(args, "fieldName");
             java.lang.reflect.Field field = findField(entry.type(), name);
-            requireClientClassOrigin(field.getDeclaringClass());
+            requireRemoteTargetClass(field.getDeclaringClass());
 
             if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 throw new IllegalArgumentException("Use SET_STATIC_FIELD for static fields");
-            }
-            if (java.lang.reflect.Modifier.isFinal(field.getModifiers())) {
-                throw new IllegalArgumentException("Final fields cannot be modified");
             }
             if (!field.isAccessible()) field.setAccessible(true);
 
@@ -734,11 +722,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             Map<String, com.rootcore.RootCoreValue> args
     ) throws Throwable {
         Class<?> type = loadClientType(stringArg(args, "className"));
-        requireClientClassOrigin(type);
+        requireRemoteTargetClass(type);
 
         java.lang.reflect.Field field =
                 findField(type, stringArg(args, "fieldName"));
-        requireClientClassOrigin(field.getDeclaringClass());
+        requireRemoteTargetClass(field.getDeclaringClass());
         if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
             throw new IllegalArgumentException("Field is not static");
         }
@@ -752,11 +740,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         List<ObjectEntry> leases = new ArrayList<>();
         try {
             Class<?> type = loadClientType(stringArg(args, "className"));
-            requireClientClassOrigin(type);
+            requireRemoteTargetClass(type);
 
             java.lang.reflect.Field field =
                     findField(type, stringArg(args, "fieldName"));
-            requireClientClassOrigin(field.getDeclaringClass());
+            requireRemoteTargetClass(field.getDeclaringClass());
             if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 throw new IllegalArgumentException("Field is not static");
             }
@@ -884,46 +872,16 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
     }
 
-    private void requireClientClassOrigin(Class<?> type) {
+    private void requireRemoteTargetClass(Class<?> type) {
         if (type == null) {
-            throw new IllegalArgumentException("Client class is null");
+            throw new IllegalArgumentException("Remote target class is null");
         }
-
         Package targetPackage = type.getPackage();
-        String packageName = targetPackage == null
-                ? ""
-                : targetPackage.getName();
+        String packageName = targetPackage == null ? "" : targetPackage.getName();
         if ("com.rootcore".equals(packageName)
-                || "com.rootcore.internal".equals(packageName)
-                || packageName.startsWith("com.rootcore.internal.")
-                || "com.rootcore.ipc".equals(packageName)
-                || packageName.startsWith("com.rootcore.ipc.")
-                || "com.rootcore.bootstrap".equals(packageName)
-                || packageName.startsWith("com.rootcore.bootstrap.")) {
+                || packageName.startsWith("com.rootcore.")) {
             throw new SecurityException(
-                    "RootCore implementation classes cannot be remote targets: "
-                            + type.getName()
-            );
-        }
-
-        ClassLoader appLoader = context.getClassLoader();
-        ClassLoader actual = type.getClassLoader();
-        if (appLoader == null || actual == null) {
-            throw new SecurityException(
-                    "Class has no client application class loader: "
-                            + type.getName()
-            );
-        }
-
-        // Permit classes defined by the application loader and its
-        // descendants (for example, application plugin/dependency loaders).
-        ClassLoader current = actual;
-        while (current != null && current != appLoader) {
-            current = current.getParent();
-        }
-        if (current != appLoader) {
-            throw new SecurityException(
-                    "Class is not defined by the client application loader: "
+                    "RootCore API and implementation classes cannot be remote targets: "
                             + type.getName()
             );
         }

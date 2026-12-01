@@ -1,3 +1,15 @@
+## [0.12.0] - 2026-12-01
+
+- Expand remote class resolution to application, dependency, Java and Android
+  framework classes, while reserving RootCore's own API and implementation.
+- Add class-name overloads for object creation, static class handles and typed
+  argument parameter declarations.
+- Allow reflective access to private and inherited members where the Android
+  runtime permits it; final-field and hidden-API restrictions remain runtime
+  dependent.
+- Add device coverage for platform class creation, named static invocation and
+  private instance members.
+
 ## [0.11.0] - 2026-12-01
 
 - Add session-scoped client callbacks to the object model.

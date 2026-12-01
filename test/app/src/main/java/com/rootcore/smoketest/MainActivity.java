@@ -187,18 +187,31 @@ public final class MainActivity extends Activity {
         check("Root process alive", opened.isRootProcessAlive());
         check("Root UID is zero", opened.ping() == 0);
 
-        run("Class loader rejects framework classes as client targets", () -> {
-            Map<String, RootCoreValue> args = new LinkedHashMap<>();
-            args.put("className", RootCoreValue.of(String.class.getName()));
-            args.put("parameterTypes", RootCoreValue.array(new ArrayList<>()));
-            args.put("arguments", RootCoreValue.array(new ArrayList<>()));
+        run("Platform classes can be created and invoked", () -> {
+            RootObject<?> builder = opened.createObject(
+                    "java.lang.StringBuilder",
+                    RootCoreArguments.builder()
+                            .add("java.lang.String", "rootcore")
+                            .build()
+            );
+            try {
+                check("platform constructor executed",
+                        "rootcore".equals(builder.invoke(
+                                "toString", String.class,
+                                RootCoreArguments.empty())));
+            } finally {
+                builder.close();
+            }
+        });
 
-            RootCoreResponse response = executeTyped(
-                    opened, "CREATE_OBJECT", args
-            );
-            expectTypedFailure(
-                    response, "PERMISSION_DENIED", "CREATE_OBJECT"
-            );
+        run("Class-name API supports static methods", () -> {
+            RootClass<?> integerClass = opened.getClass("java.lang.Integer");
+            check("named class static invocation",
+                    integerClass.invokeStatic(
+                            "parseInt", Integer.class,
+                            RootCoreArguments.builder()
+                                    .add("java.lang.String", "42")
+                                    .build()) == 42);
         });
 
         run("Object creation rejects non-instantiable types", () -> {
@@ -540,6 +553,29 @@ public final class MainActivity extends Activity {
                 } finally {
                     derived.close();
                     interfaceObject.close();
+                }
+            });
+
+            run("Private instance fields and methods are accessible", () -> {
+                RootObject<SmokeFixture> privateObject =
+                        opened.createObject(SmokeFixture.class);
+                try {
+                    check("private field read",
+                            "private-before".equals(
+                                    privateObject.getField("secret", String.class)));
+                    privateObject.setField("secret", "private-after");
+                    check("private field write",
+                            "private-after".equals(
+                                    privateObject.getField("secret", String.class)));
+                    check("private method invocation",
+                            "private-after:value".equals(privateObject.invoke(
+                                    "privateEcho", String.class,
+                                    RootCoreArguments.builder()
+                                            .add(String.class, "value").build())));
+                    check("final instance field remains readable",
+                            privateObject.getField("immutableValue", Integer.class) == 73);
+                } finally {
+                    privateObject.close();
                 }
             });
 
