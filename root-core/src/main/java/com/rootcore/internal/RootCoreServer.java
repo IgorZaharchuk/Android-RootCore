@@ -459,37 +459,37 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     com.rootcore.RootCoreValue typedCreate(
-        Map<String, com.rootcore.RootCoreValue> args
-) throws Throwable {
-    List<ObjectEntry> leases = new ArrayList<>();
-    try {
-        String className = stringArg(args, "className");
-        Class<?> type = loadClientType(className);
-        requireClientClassOrigin(type);
-        Class<?>[] parameterTypes = typeArray(args.get("parameterTypes"));
-        Object[] values = objectArray(args.get("arguments"), parameterTypes, leases);
-
-        Constructor<?> constructor = type.getDeclaredConstructor(parameterTypes);
-        if (!constructor.isAccessible()) constructor.setAccessible(true);
-
-        Object instance;
+            Map<String, com.rootcore.RootCoreValue> args
+    ) throws Throwable {
+        List<ObjectEntry> leases = new ArrayList<>();
         try {
-            instance = constructor.newInstance(values);
-        } catch (InvocationTargetException error) {
-            throw unwrap(error);
+            String className = stringArg(args, "className");
+            Class<?> type = loadClientType(className);
+            requireClientClassOrigin(type);
+            Class<?>[] parameterTypes = typeArray(args.get("parameterTypes"));
+            Object[] values = objectArray(args.get("arguments"), parameterTypes, leases);
+
+            Constructor<?> constructor = type.getDeclaredConstructor(parameterTypes);
+            if (!constructor.isAccessible()) constructor.setAccessible(true);
+
+            Object instance;
+            try {
+                instance = constructor.newInstance(values);
+            } catch (InvocationTargetException error) {
+                throw unwrap(error);
+            }
+
+            String id = UUID.randomUUID().toString();
+            ObjectEntry entry = new ObjectEntry(instance);
+            registerObject(id, entry);
+
+            return com.rootcore.RootCoreValue.objectRef(
+                    id, sessionId, instance.getClass().getName()
+            );
+        } finally {
+            releaseLeases(leases);
         }
-
-        String id = UUID.randomUUID().toString();
-        ObjectEntry entry = new ObjectEntry(instance);
-        registerObject(id, entry);
-
-        return com.rootcore.RootCoreValue.objectRef(
-                id, sessionId, instance.getClass().getName()
-        );
-    } finally {
-        releaseLeases(leases);
     }
-}
 
     com.rootcore.RootCoreValue typedInvoke(
             Map<String, com.rootcore.RootCoreValue> args
