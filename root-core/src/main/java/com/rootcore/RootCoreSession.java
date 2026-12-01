@@ -392,6 +392,9 @@ public final class RootCoreSession implements AutoCloseable {
                 );
             }
 
+            if (error instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw error;
         }
     }
