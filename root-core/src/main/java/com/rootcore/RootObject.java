@@ -89,9 +89,7 @@ public final class RootObject<T> implements AutoCloseable {
                 referenceValue(), methodName,
                 arguments == null ? RootCoreArguments.empty() : arguments
         );
-        Object decoded = RootCoreTypes.normalizeCharacter(
-                session.decodeApiValue(result, returnType), returnType
-        );
+        Object decoded = session.decodeApiValue(result, returnType);
         if (decoded == null) return null;
         if (returnType == Object.class) return (R) decoded;
         if (!RootCoreTypes.box(returnType).isInstance(decoded)) {
@@ -144,11 +142,8 @@ public final class RootObject<T> implements AutoCloseable {
             throw new IllegalArgumentException("Field type is null");
         }
 
-        Object decoded = RootCoreTypes.normalizeCharacter(
-                session.decodeApiValue(
-                        session.getObjectField(referenceValue(), fieldName),
-                        fieldType
-                ),
+        Object decoded = session.decodeApiValue(
+                session.getObjectField(referenceValue(), fieldName),
                 fieldType
         );
         if (decoded == null) return null;
@@ -201,11 +196,8 @@ public final class RootObject<T> implements AutoCloseable {
         if (elementType == null) {
             throw new IllegalArgumentException("Element type is null");
         }
-        Object decoded = RootCoreTypes.normalizeCharacter(
-                session.decodeApiValue(
-                        session.getArrayElement(referenceValue(), index),
-                        elementType
-                ),
+        Object decoded = session.decodeApiValue(
+                session.getArrayElement(referenceValue(), index),
                 elementType
         );
         if (decoded == null) return null;
