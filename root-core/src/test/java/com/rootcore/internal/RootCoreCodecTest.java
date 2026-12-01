@@ -25,10 +25,19 @@ public final class RootCoreCodecTest {
 
     @Test
     public void protocolV3ValueKindCodesAreContiguousAndRejectRemovedCodes() {
-        assertEquals(16, RootCoreValue.Kind.SET.getCode());
+        assertEquals(14, RootCoreValue.Kind.OBJECT_REF.getCode());
+        assertEquals(15, RootCoreValue.Kind.SET.getCode());
+        assertEquals(
+                RootCoreValue.Kind.OBJECT_REF,
+                RootCoreValue.Kind.fromCode(14)
+        );
         assertEquals(
                 RootCoreValue.Kind.SET,
-                RootCoreValue.Kind.fromCode(16)
+                RootCoreValue.Kind.fromCode(15)
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreValue.Kind.fromCode(16)
         );
         assertThrows(
                 IllegalArgumentException.class,
@@ -190,7 +199,7 @@ public final class RootCoreCodecTest {
         fields.put("second", RootCoreValue.of(2));
 
         Bundle encoded = RootCoreCodec.encodeValue(
-                RootCoreValue.struct(fields));
+                RootCoreValue.map(fields));
 
         Bundle encodedFields = encoded.getBundle("fields");
         ArrayList<String> keys =
