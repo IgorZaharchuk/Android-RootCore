@@ -385,7 +385,6 @@ public final class MainActivity extends Activity {
                                         .add(int.class, 7).build())));
             });
 
-
             run("Inherited class and interface method resolution", () -> {
                 RootObject<SmokeFixture.DerivedFixture> derived =
                         opened.createObject(SmokeFixture.DerivedFixture.class);
@@ -838,7 +837,6 @@ public final class MainActivity extends Activity {
 
             run("Create, return, pass and retrieve remote object references", () -> {
 
-
                 RootObject<SmokeFixture.Child> child = tested.invokeObject(
                         "createChild",
                         RootCoreArguments.builder()
@@ -1019,7 +1017,6 @@ public final class MainActivity extends Activity {
             }
         });
 
-
         run("Idle session shuts down after inactivity", () -> {
             RootCoreSession idle = RootCore.open(
                     getApplicationContext(), fullPolicy, 30_000L
@@ -1187,7 +1184,6 @@ public final class MainActivity extends Activity {
 
     }
 
-
     private void expectTypedFailure(
             RootCoreResponse response,
             String expectedCode,
@@ -1276,7 +1272,6 @@ public final class MainActivity extends Activity {
                     operation.equals(expected.getOperation()));
         }
     }
-
 
     private void expectRootCoreFailure(
             Test action,
