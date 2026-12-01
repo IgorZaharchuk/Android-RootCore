@@ -15,6 +15,9 @@ This project uses semantic versioning.
 - Keep root functionality centered on the typed remote-object model and its
   nine protocol operations.
 - Remove the provider and activity smoke-test fixtures.
+- Return arrays (except `byte[]`), lists, sets, maps and other object results as live session-scoped handles.
+- Add remote array length, element read and element write APIs.
+- Allow safe `java.util` collection contract methods through remote handles.
 
 ## [0.9.1] - 2026-11-28
 
