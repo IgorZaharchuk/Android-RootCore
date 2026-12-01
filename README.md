@@ -135,11 +135,11 @@ Create a remote instance with typed constructor arguments:
 
 The class and its required members must be available to the client
 application's ClassLoader. RootCore API, implementation and IPC classes are
-reserved and cannot be selected as remote targets. Methods and fields declared
-by application-loaded classes are available; for platform collection objects,
-only the documented public `java.util` interfaces are exposed. Arbitrary
-platform and library members remain inaccessible. Constructors and invoked
-methods execute as UID 0.
+reserved and cannot be selected as remote targets. Methods and fields declared by application-loaded classes, including
+classes from dependencies loaded by that ClassLoader, are available. For
+parent-loaded platform collection objects, only the documented public
+`java.util` interfaces are exposed; arbitrary parent-loaded platform members
+remain inaccessible. Constructors and invoked methods execute as UID 0.
 
 `RootObject<T>` supports:
 
