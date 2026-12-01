@@ -30,7 +30,6 @@ import com.rootcore.RootCorePolicy;
 import com.rootcore.ipc.IRootCoreManager;
 import com.rootcore.ipc.IRootCoreClient;
 
-
 public final class RootCoreServer extends IRootCoreManager.Stub {
 
     private static final String TAG = "RootCore";
@@ -305,7 +304,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
     }
 
-
     private static Throwable unwrap(Throwable error) {
         Throwable current = error;
         while (current instanceof InvocationTargetException
@@ -334,7 +332,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         if (error instanceof UnsupportedOperationException) return "TYPE_MISMATCH";
         return "EXECUTION_FAILED";
     }
-
 
     private static final class RegisteredObject {
         final String id;
@@ -866,7 +863,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 return context.getClassLoader().loadClass(name);
         }
     }
-
 
     private void requireClientClassOrigin(Class<?> type) {
         if (type == null) {
