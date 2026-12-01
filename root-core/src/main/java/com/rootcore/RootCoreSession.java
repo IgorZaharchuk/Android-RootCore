@@ -492,6 +492,33 @@ public final class RootCoreSession implements AutoCloseable {
         executeApiOperation("SET_FIELD", args);
     }
 
+    RootCoreValue getArrayLength(RootCoreValue object)
+            throws RemoteException {
+        Map<String, RootCoreValue> args = new LinkedHashMap<>();
+        args.put("object", object);
+        args.put("arrayLength", RootCoreValue.of(true));
+        return executeApiOperation("GET_FIELD", args);
+    }
+
+    RootCoreValue getArrayElement(RootCoreValue object, int index)
+            throws RemoteException {
+        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
+        Map<String, RootCoreValue> args = new LinkedHashMap<>();
+        args.put("object", object);
+        args.put("arrayIndex", RootCoreValue.of(index));
+        return executeApiOperation("GET_FIELD", args);
+    }
+
+    void setArrayElement(RootCoreValue object, int index, Object value)
+            throws RemoteException {
+        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
+        Map<String, RootCoreValue> args = new LinkedHashMap<>();
+        args.put("object", object);
+        args.put("arrayIndex", RootCoreValue.of(index));
+        args.put("value", RootCoreArguments.encode(value, sessionId));
+        executeApiOperation("SET_FIELD", args);
+    }
+
     void releaseObject(RootCoreValue object) throws RemoteException {
         Map<String, RootCoreValue> args = new LinkedHashMap<>();
         args.put("object", object);
