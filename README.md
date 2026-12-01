@@ -28,7 +28,7 @@ process.
 The client can:
 
 - Execute typed protocol requests.
-- Create objects from client application classes in the root process.
+- Create objects from any class resolvable through the application ClassLoader, except RootCore internals.
 - Invoke permitted instance and static methods.
 - Read and write permitted instance and static fields.
 - Release remote object references and close the session.
@@ -51,7 +51,7 @@ In particular:
 
 | Capability | Consequence |
 |---|---|
-| `CREATE` | Execute a client class constructor as UID 0 |
+| `CREATE` | Execute a selected class constructor as UID 0 |
 | `INVOKE` | Execute client instance and static methods as UID 0 |
 | `READ` | Read instance and static fields; class initialization may run |
 | `WRITE` | Modify instance and static fields |
