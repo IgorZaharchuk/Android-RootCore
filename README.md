@@ -11,7 +11,7 @@ operation and supplies the policy that authorizes the requested capabilities.
 ## Project status
 
 - Version: `0.9.2`
-- Protocol: version 2
+- Protocol: version 3
 - Minimum Android version: Android 10 (API 29)
 - Compile SDK: 35
 - Public API language: Java
@@ -31,8 +31,6 @@ The client can:
 - Create objects from client application classes in the root process.
 - Invoke permitted instance and static methods.
 - Read and write permitted instance and static fields.
-- Query authorized content providers.
-- Launch activities allowed by an exact policy rule.
 - Release remote object references and close the session.
 
 A returned `RootObject<T>` or `RootClass<T>` is a remote handle. It is not
@@ -53,8 +51,6 @@ In particular:
 
 | Capability | Consequence |
 |---|---|
-| `QUERY_PROVIDER` | Query an authorized provider from the root process |
-| `LAUNCH_ACTIVITY` | Launch an activity matching an exact policy rule |
 | `CREATE_OBJECT` | Execute a client class constructor as UID 0 |
 | `INVOKE_METHOD` | Execute a client instance method as UID 0 |
 | `INVOKE_STATIC_METHOD` | Execute a client static method as UID 0 |
@@ -77,22 +73,13 @@ The default policy grants no operations:
 Build a policy with only the required capabilities:
 
     RootCorePolicy policy = RootCorePolicy.builder()
-        .allowQueryProvider()
-        .allowProviderAuthority(
-            "com.samsung.android.app.routines.externalprovider")
-        .allowUriExtension()
+        .allowCreateObject()
+        .allowInvokeMethod()
+        .allowReleaseObject()
         .build();
 
 Instance methods, static methods, instance fields and static fields have
 separate permissions. Grant only the operations the application needs.
-
-### Activity rules
-
-Activity launch authorization is rule-based. A rule can constrain the
-component, action, flags and allowed extras.
-
-Do not grant activity launch access without defining the exact activities
-and arguments the application requires.
 
 ## Opening a session
 
@@ -219,13 +206,11 @@ and `RootCoreValue` with `RootCoreSession.execute()`.
 
 ## Typed operations
 
-Protocol v2 defines 11 operations:
+Protocol v3 defines 9 operations:
 
 | Operation | Purpose |
 |---|---|
 | `PING` | Check the root process and Binder connection |
-| `QUERY_PROVIDER` | Query an authorized content provider |
-| `LAUNCH_ACTIVITY` | Launch an activity allowed by policy |
 | `CREATE_OBJECT` | Create a client class instance in the root process |
 | `INVOKE_METHOD` | Invoke an instance method |
 | `INVOKE_STATIC_METHOD` | Invoke a static method |
@@ -269,8 +254,6 @@ RootCore includes:
 
 - Deny-all policy by default.
 - Per-operation authorization.
-- Provider authority restrictions.
-- Exact Activity rules for component, action, flags and extras.
 - Typed request and response values.
 - Constrained reflection and class-loader origin checks.
 - Binder client authentication using a reverse callback.
@@ -280,7 +263,6 @@ RootCore includes:
 - Bounded operation concurrency and Binder call timeouts.
 - Binder death handling and bounded session cleanup.
 - Private short-lived bootstrap configuration transfer.
-- Provider projection validation.
 - Object handle ownership and lifecycle tracking.
 
 These safeguards protect RootCore's own request interface. They do not
