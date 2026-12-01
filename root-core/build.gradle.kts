@@ -45,7 +45,7 @@ val extractRootCoreBootstrapDex = tasks.register("extractRootCoreBootstrapDex") 
     outputs.file(generatedRootCoreAssets.map { it.file("main.jar") })
 
     doLast {
-        val releaseDir = bootstrapReleaseDir.asFile
+        val releaseDir = bootstrapReleaseDir.get().asFile
         val apkFiles = releaseDir.listFiles { file ->
             file.isFile && file.name.endsWith(".apk")
         }?.toList().orEmpty()
