@@ -37,9 +37,7 @@ val generatedRootCoreAssets =
 android.sourceSets.getByName("main").assets.srcDir(generatedRootCoreAssets)
 
 val bootstrapReleaseDir =
-    rootProject.layout.projectDirectory.dir(
-        "root-core-bootstrap/build/outputs/apk/release"
-    )
+    project(":root-core-bootstrap").layout.buildDirectory.dir("outputs/apk/release")
 
 val extractRootCoreBootstrapDex = tasks.register("extractRootCoreBootstrapDex") {
     dependsOn(":root-core-bootstrap:assembleRelease")
