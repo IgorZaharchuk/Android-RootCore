@@ -481,7 +481,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             registerObject(id, entry);
 
             return com.rootcore.RootCoreValue.objectRef(
-                    id, sessionId, instance.getClass().getName()
+                    id, sessionId, rootTypeName(instance.getClass())
             );
         } finally {
             releaseLeases(leases);
@@ -766,7 +766,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         if (entry == null) {
             throw new ObjectClosedException("Unknown or released object ID");
         }
-        if (!entry.type().getName().equals(ref.typeName)) {
+        if (!rootTypeName(entry.type()).equals(ref.typeName)) {
             throw new SecurityException("Object reference type does not match registry");
         }
         return entry;
@@ -1431,7 +1431,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             ObjectEntry entry = entries.get(id);
             if (entry == null) return null;
 
-            if (!entry.type().getName().equals(typeName)) {
+            if (!rootTypeName(entry.type()).equals(typeName)) {
                 throw new SecurityException(
                         "Object reference type does not match registry"
                 );
