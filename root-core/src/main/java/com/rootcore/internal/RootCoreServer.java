@@ -1040,23 +1040,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     private com.rootcore.RootCoreValue toRootValue(
             Object value, Class<?> declaredType
     ) throws Throwable {
-        return toRootValue(
-                value, declaredType, new ValueEncodingContext(), 0
-        );
-    }
-
-    private com.rootcore.RootCoreValue toRootValue(
-            Object value,
-            Class<?> declaredType,
-            ValueEncodingContext context,
-            int depth
-    ) throws Throwable {
-        context.visit(depth);
-
-        if (declaredType == void.class || value == null) {
-            return declaredType == void.class
-                    ? com.rootcore.RootCoreValue.voidValue()
-                    : com.rootcore.RootCoreValue.nullValue();
+        if (declaredType == void.class) {
+            return com.rootcore.RootCoreValue.voidValue();
+        }
+        if (value == null) {
+            return com.rootcore.RootCoreValue.nullValue();
         }
 
         if (value instanceof Boolean) return com.rootcore.RootCoreValue.of((Boolean) value);
@@ -1082,123 +1070,16 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             return com.rootcore.RootCoreValue.of(bytes);
         }
 
-        if (value.getClass().isArray()) {
-            int length = java.lang.reflect.Array.getLength(value);
-            if (length > RootCoreCodec.MAX_COLLECTION_ITEMS) {
-                throw new ResourceLimitException(
-                        "Result array exceeds item limit"
-                );
-            }
-
-            context.enter(value);
-            try {
-                List<com.rootcore.RootCoreValue> items =
-                        new ArrayList<>(length);
-                for (int i = 0; i < length; i++) {
-                    items.add(toRootValue(
-                            java.lang.reflect.Array.get(value, i),
-                            value.getClass().getComponentType(),
-                            context,
-                            depth + 1
-                    ));
-                }
-                return com.rootcore.RootCoreValue.array(
-                        items, rootTypeName(value.getClass().getComponentType())
-                );
-            } finally {
-                context.leave(value);
-            }
-        }
-
-        if (value instanceof java.util.Set) {
-            context.enter(value);
-            try {
-                java.util.Set<?> source = (java.util.Set<?>) value;
-                if (source.size() > RootCoreCodec.MAX_COLLECTION_ITEMS) {
-                    throw new ResourceLimitException(
-                            "Result set exceeds item limit"
-                    );
-                }
-
-                List<com.rootcore.RootCoreValue> items =
-                        new ArrayList<>(source.size());
-                for (Object item : source) {
-                    items.add(toRootValue(
-                            item,
-                            item == null ? Object.class : item.getClass(),
-                            context,
-                            depth + 1
-                    ));
-                }
-                return com.rootcore.RootCoreValue.set(items);
-            } finally {
-                context.leave(value);
-            }
-        }
-
-        if (value instanceof Iterable) {
-            context.enter(value);
-            try {
-                List<com.rootcore.RootCoreValue> items = new ArrayList<>();
-                for (Object item : (Iterable<?>) value) {
-                    if (items.size() >= RootCoreCodec.MAX_COLLECTION_ITEMS) {
-                        throw new ResourceLimitException(
-                                "Result iterable exceeds item limit"
-                        );
-                    }
-                    items.add(toRootValue(
-                            item,
-                            item == null ? Object.class : item.getClass(),
-                            context,
-                            depth + 1
-                    ));
-                }
-                return com.rootcore.RootCoreValue.list(items);
-            } finally {
-                context.leave(value);
-            }
-        }
-
-        if (value instanceof Map) {
-            Map<?, ?> source = (Map<?, ?>) value;
-            if (source.size() > RootCoreCodec.MAX_COLLECTION_ITEMS) {
-                throw new ResourceLimitException(
-                        "Result map exceeds item limit"
-                );
-            }
-
-            context.enter(value);
-            try {
-                Map<String, com.rootcore.RootCoreValue> fields = new HashMap<>();
-                for (Map.Entry<?, ?> entry : source.entrySet()) {
-                    if (!(entry.getKey() instanceof String)) {
-                        throw new UnsupportedOperationException(
-                                "Only String map keys are supported"
-                        );
-                    }
-                    fields.put((String) entry.getKey(),
-                            toRootValue(
-                                    entry.getValue(),
-                                    entry.getValue() == null
-                                            ? Object.class : entry.getValue().getClass(),
-                                    context,
-                                    depth + 1
-                            ));
-                }
-                return com.rootcore.RootCoreValue.map(fields);
-            } finally {
-                context.leave(value);
-            }
-        }
-
+        // Every other result is represented by a session-scoped remote handle.
+        // This preserves identity and lets the client mutate the original
+        // arrays and collections through the ordinary object API.
         String id = UUID.randomUUID().toString();
         ObjectEntry entry = new ObjectEntry(value);
         registerObject(id, entry);
         return com.rootcore.RootCoreValue.objectRef(
-                id, sessionId, value.getClass().getName()
+                id, sessionId, rootTypeName(value.getClass())
         );
     }
-
 
     private static String rootTypeName(Class<?> type) {
         if (type.isArray()) {
