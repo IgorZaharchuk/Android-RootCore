@@ -10,15 +10,27 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+/**
+ * Compact capability policy for remote object operations.
+ *
+ * Static and instance members share the same capability grants.
+ * Releasing a handle is always permitted because it only relinquishes
+ * a reference owned by the current session.
+ */
 public final class RootCorePolicy {
     private static final int MAX_POLICY_BYTES = 64 * 1024;
     private static final int MAX_ENCODED_POLICY_CHARS = 90 * 1024;
 
-    private final Set<String> allowedOperations;
+    private static final String CREATE = "CREATE";
+    private static final String INVOKE = "INVOKE";
+    private static final String READ = "READ";
+    private static final String WRITE = "WRITE";
 
-    private RootCorePolicy(Set<String> allowedOperations) {
-        this.allowedOperations = Collections.unmodifiableSet(
-                new LinkedHashSet<>(allowedOperations)
+    private final Set<String> capabilities;
+
+    private RootCorePolicy(Set<String> capabilities) {
+        this.capabilities = Collections.unmodifiableSet(
+                new LinkedHashSet<>(capabilities)
         );
     }
 
@@ -30,18 +42,30 @@ public final class RootCorePolicy {
         return builder().build();
     }
 
-    public boolean allowsOperation(String operation) {
-        return operation != null && allowedOperations.contains(operation);
+    public boolean allowsCreate() {
+        return capabilities.contains(CREATE);
+    }
+
+    public boolean allowsInvoke() {
+        return capabilities.contains(INVOKE);
+    }
+
+    public boolean allowsRead() {
+        return capabilities.contains(READ);
+    }
+
+    public boolean allowsWrite() {
+        return capabilities.contains(WRITE);
     }
 
     String encode() {
         try {
             JSONObject json = new JSONObject();
-            JSONArray operations = new JSONArray();
-            for (String operation : allowedOperations) {
-                operations.put(operation);
+            JSONArray values = new JSONArray();
+            for (String capability : capabilities) {
+                values.put(capability);
             }
-            json.put("operations", operations);
+            json.put("capabilities", values);
             return Base64.encodeToString(
                     json.toString().getBytes(StandardCharsets.UTF_8),
                     Base64.URL_SAFE | Base64.NO_WRAP
@@ -76,17 +100,17 @@ public final class RootCorePolicy {
                     .toString();
             JSONObject json = new JSONObject(source);
 
-            // Protocol v3 deliberately rejects the v2 policy shape.
-            if (json.length() != 1 || !json.has("operations")) {
+            // Protocol v3 capability policy; older operation-based shapes are rejected.
+            if (json.length() != 1 || !json.has("capabilities")) {
                 throw new IllegalArgumentException(
                         "Unsupported RootCore policy format"
                 );
             }
 
-            JSONArray operations = json.getJSONArray("operations");
+            JSONArray values = json.getJSONArray("capabilities");
             Builder builder = builder();
-            for (int i = 0; i < operations.length(); i++) {
-                builder.allowOperation(operations.getString(i));
+            for (int i = 0; i < values.length(); i++) {
+                builder.allowCapability(values.getString(i));
             }
             return builder.build();
         } catch (Exception error) {
@@ -97,50 +121,37 @@ public final class RootCorePolicy {
     }
 
     public static final class Builder {
-        private final Set<String> operations = new LinkedHashSet<>();
+        private final Set<String> capabilities = new LinkedHashSet<>();
 
-        public Builder allowOperation(String operation) {
-            if (operation == null || !operation.matches("[A-Z_]+")) {
-                throw new IllegalArgumentException("Invalid operation");
+        private Builder allowCapability(String capability) {
+            if (!CREATE.equals(capability)
+                    && !INVOKE.equals(capability)
+                    && !READ.equals(capability)
+                    && !WRITE.equals(capability)) {
+                throw new IllegalArgumentException("Unknown RootCore capability");
             }
-            operations.add(operation);
+            capabilities.add(capability);
             return this;
         }
 
-        public Builder allowCreateObject() {
-            return allowOperation("CREATE_OBJECT");
+        public Builder allowCreate() {
+            return allowCapability(CREATE);
         }
 
-        public Builder allowInvokeMethod() {
-            return allowOperation("INVOKE_METHOD");
+        public Builder allowInvoke() {
+            return allowCapability(INVOKE);
         }
 
-        public Builder allowInvokeStaticMethod() {
-            return allowOperation("INVOKE_STATIC_METHOD");
+        public Builder allowRead() {
+            return allowCapability(READ);
         }
 
-        public Builder allowReleaseObject() {
-            return allowOperation("RELEASE_OBJECT");
-        }
-
-        public Builder allowGetField() {
-            return allowOperation("GET_FIELD");
-        }
-
-        public Builder allowSetField() {
-            return allowOperation("SET_FIELD");
-        }
-
-        public Builder allowGetStaticField() {
-            return allowOperation("GET_STATIC_FIELD");
-        }
-
-        public Builder allowSetStaticField() {
-            return allowOperation("SET_STATIC_FIELD");
+        public Builder allowWrite() {
+            return allowCapability(WRITE);
         }
 
         public RootCorePolicy build() {
-            return new RootCorePolicy(operations);
+            return new RootCorePolicy(capabilities);
         }
     }
 }
