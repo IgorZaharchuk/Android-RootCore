@@ -673,6 +673,56 @@ public final class MainActivity extends Activity {
                     array.close();
                 }
 
+                RootObject<int[]> primitiveArray = tested.invokeObject(
+                        "echoIntArray",
+                        RootCoreArguments.builder()
+                                .add(int[].class, new int[]{4, 8, 15})
+                                .build());
+                try {
+                    check("primitive array element", primitiveArray.getArrayElement(
+                            1, int.class) == 8);
+                    primitiveArray.setArrayElement(1, 16);
+                    check("primitive array mutation", primitiveArray.getArrayElement(
+                            1, int.class) == 16);
+                } finally {
+                    primitiveArray.close();
+                }
+
+                RootObject<SmokeFixture.Child[]> childArray = tested.invokeObject(
+                        "createChildArray",
+                        RootCoreArguments.builder()
+                                .add(String.class, "first")
+                                .add(String.class, "second")
+                                .build());
+                RootObject<SmokeFixture.Child> replacement = tested.invokeObject(
+                        "createChild",
+                        RootCoreArguments.builder()
+                                .add(String.class, "replacement").build());
+                try {
+                    RootObject<SmokeFixture.Child> firstChild =
+                            childArray.getArrayObject(0);
+                    try {
+                        check("object array element handle", "first".equals(
+                                firstChild.invoke("getName", String.class,
+                                        RootCoreArguments.empty())));
+                    } finally {
+                        firstChild.close();
+                    }
+                    childArray.setArrayElement(1, replacement);
+                    RootObject<SmokeFixture.Child> replacedChild =
+                            childArray.getArrayObject(1);
+                    try {
+                        check("object array accepts remote references", "replacement".equals(
+                                replacedChild.invoke("getName", String.class,
+                                        RootCoreArguments.empty())));
+                    } finally {
+                        replacedChild.close();
+                    }
+                } finally {
+                    replacement.close();
+                    childArray.close();
+                }
+
                 byte[] bytes = new byte[]{0, 1, 2, 127, -1};
                 check("byte array remains a binary value", Arrays.equals(bytes, tested.invoke(
                         "echoBytes", byte[].class,
@@ -772,9 +822,12 @@ public final class MainActivity extends Activity {
                             "get", RootCoreArguments.builder()
                                     .add(int.class, 0).build());
                     try {
-                        check("cyclic element preserves object identity",
-                                same != null && same.getTypeName().equals(
-                                        cyclic.getTypeName()));
+                        check("cyclic element returns a handle", same != null);
+                        same.invoke(
+                                "clear", Void.class, RootCoreArguments.empty());
+                        check("cyclic element is the original collection",
+                                cyclic.invoke("size", Integer.class,
+                                        RootCoreArguments.empty()) == 0);
                     } finally {
                         if (same != null) same.close();
                     }
