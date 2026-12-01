@@ -192,7 +192,6 @@ public final class RootObject<T> implements AutoCloseable {
             int index, Class<R> elementType
     ) throws android.os.RemoteException {
         ensureArray();
-        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
         if (elementType == null) {
             throw new IllegalArgumentException("Element type is null");
         }
@@ -218,7 +217,6 @@ public final class RootObject<T> implements AutoCloseable {
     public <R> RootObject<R> getArrayObject(int index)
             throws android.os.RemoteException {
         ensureArray();
-        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
         RootCoreValue result = session.getArrayElement(referenceValue(), index);
         if (result.getKind() == RootCoreValue.Kind.NULL
                 || result.getKind() == RootCoreValue.Kind.VOID) {
@@ -236,7 +234,6 @@ public final class RootObject<T> implements AutoCloseable {
     public void setArrayElement(int index, Object value)
             throws android.os.RemoteException {
         ensureArray();
-        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
         session.setArrayElement(referenceValue(), index, value);
     }
 
