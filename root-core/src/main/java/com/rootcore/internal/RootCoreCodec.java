@@ -165,7 +165,6 @@ public final class RootCoreCodec {
                 break;
             }
             case MAP:
-            case STRUCT:
             case OBJECT_REF:
                 out.putBundle("fields", encodeFields(value.asFields(), depth + 1, budget));
                 break;
@@ -241,12 +240,10 @@ public final class RootCoreCodec {
                 return RootCoreValue.list(items);
             }
             case MAP:
-            case STRUCT:
             case OBJECT_REF: {
                 Map<String, RootCoreValue> fields =
                         decodeFields(requiredBundle(in, "fields"), depth + 1, budget);
                 if (kind == RootCoreValue.Kind.MAP) return RootCoreValue.map(fields);
-                if (kind == RootCoreValue.Kind.STRUCT) return RootCoreValue.struct(fields);
                 if (kind == RootCoreValue.Kind.OBJECT_REF) {
                     return RootCoreValue.objectRef(
                             requiredFieldString(fields, "objectId"),
