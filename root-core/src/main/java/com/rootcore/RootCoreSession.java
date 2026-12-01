@@ -611,7 +611,6 @@ public final class RootCoreSession implements AutoCloseable {
             case LIST:
             case SET:
             case MAP:
-            case STRUCT:
                 throw new IllegalStateException(
                         "Protocol v3 object results must use OBJECT_REF, not "
                                 + value.getKind()
