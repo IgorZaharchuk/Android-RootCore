@@ -57,9 +57,7 @@ public final class RootClass<T> {
         if (!RootCoreTypes.box(fieldType).isInstance(value)) {
             throw new ClassCastException(
                     "Static field value is " + value.getClass().getName()
-                            + ", not " + fieldType.getName() +
-                    "GET_STATIC_FIELD" +
-                    null
+                            + ", not " + fieldType.getName()
             );
         }
         return (R) value;
@@ -122,9 +120,7 @@ public final class RootClass<T> {
         if (!RootCoreTypes.box(returnType).isInstance(decoded)) {
             throw new ClassCastException(
                     "Remote result is " + decoded.getClass().getName()
-                            + ", not " + returnType.getName() +
-                    "INVOKE_STATIC_METHOD" +
-                    null
+                            + ", not " + returnType.getName()
             );
         }
         return (R) decoded;
