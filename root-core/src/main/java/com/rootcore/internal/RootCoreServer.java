@@ -524,7 +524,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             Method method;
             try {
                 method = findMethod(entry.type(), methodName, parameterTypes);
-                requireRemoteTargetClass(method.getDeclaringClass());
+                requireRemoteMethod(method);
             } catch (SecurityException notClientMethod) {
                 method = findSafeCollectionMethod(
                         target, methodName, parameterTypes
@@ -1250,6 +1250,16 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         } catch (NoSuchMethodException ignored) {
             return null;
         }
+    }
+
+    private static void requireRemoteMethod(Method method) {
+        if (method.getDeclaringClass() == Object.class) {
+            throw new SecurityException(
+                    "Methods declared by java.lang.Object are not remote targets: "
+                            + method.getName()
+            );
+        }
+        requireRemoteTargetClass(method.getDeclaringClass());
     }
 
     private static Method findMethod(
