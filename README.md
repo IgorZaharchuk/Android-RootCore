@@ -10,7 +10,7 @@ operation and supplies the policy that authorizes the requested capabilities.
 
 ## Project status
 
-- Version: `0.9.2`
+- Version: `0.10.0`
 - Protocol: version 3
 - Minimum Android version: Android 10 (API 29)
 - Compile SDK: 35
