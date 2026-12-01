@@ -179,9 +179,7 @@ public final class RootObject<T> implements AutoCloseable {
     /** Returns the length of a remote Java array. */
     public int getArrayLength() throws android.os.RemoteException {
         ensureArray();
-        RootCoreValue result = session.getObjectField(
-                referenceValue(), "$length"
-        );
+        RootCoreValue result = session.getArrayLength(referenceValue());
         if (result.getKind() != RootCoreValue.Kind.INT) {
             throw new IllegalStateException("Invalid remote array length");
         }
@@ -200,9 +198,7 @@ public final class RootObject<T> implements AutoCloseable {
         }
         Object decoded = RootCoreTypes.normalizeCharacter(
                 session.decodeApiValue(
-                        session.getObjectField(
-                                referenceValue(), "$index:" + index
-                        ),
+                        session.getArrayElement(referenceValue(), index),
                         elementType
                 ),
                 elementType
@@ -223,9 +219,7 @@ public final class RootObject<T> implements AutoCloseable {
             throws android.os.RemoteException {
         ensureArray();
         if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
-        RootCoreValue result = session.getObjectField(
-                referenceValue(), "$index:" + index
-        );
+        RootCoreValue result = session.getArrayElement(referenceValue(), index);
         if (result.getKind() == RootCoreValue.Kind.NULL
                 || result.getKind() == RootCoreValue.Kind.VOID) {
             return null;
@@ -243,9 +237,7 @@ public final class RootObject<T> implements AutoCloseable {
             throws android.os.RemoteException {
         ensureArray();
         if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
-        session.setObjectField(
-                referenceValue(), "$index:" + index, value
-        );
+        session.setArrayElement(referenceValue(), index, value);
     }
 
     private void ensureArray() {
