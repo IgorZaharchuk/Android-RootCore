@@ -113,6 +113,9 @@ public final class RootObject<T> implements AutoCloseable {
             RootCoreArguments arguments
     ) throws android.os.RemoteException {
         ensureOpen();
+        if (methodName == null || methodName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Method name is empty");
+        }
         RootCoreValue result = session.invokeObject(
                 referenceValue(), methodName,
                 arguments == null ? RootCoreArguments.empty() : arguments
@@ -162,6 +165,9 @@ public final class RootObject<T> implements AutoCloseable {
             String fieldName
     ) throws android.os.RemoteException {
         ensureOpen();
+        if (fieldName == null || fieldName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Field name is empty");
+        }
         RootCoreValue result =
                 session.getObjectField(referenceValue(), fieldName);
         if (result.getKind() == RootCoreValue.Kind.NULL
@@ -250,6 +256,9 @@ public final class RootObject<T> implements AutoCloseable {
             String fieldName, Object value
     ) throws android.os.RemoteException {
         ensureOpen();
+        if (fieldName == null || fieldName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Field name is empty");
+        }
         session.setObjectField(referenceValue(), fieldName, value);
     }
 
