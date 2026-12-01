@@ -281,6 +281,21 @@ Typed operation failures from the public object and class APIs are thrown as
 `RootCoreException`, which exposes the error code, remote type, operation and
 structured details. Raw protocol requests and responses are internal.
 
+Local API failures are reported consistently:
+
+| Situation | Exception |
+|---|---|
+| Invalid local argument | `IllegalArgumentException` |
+| Use after closing an object or session | `IllegalStateException` |
+| Negative array index or range | `IndexOutOfBoundsException` |
+| Requested result type does not match the returned value | `ClassCastException` |
+| Remote operation rejected by policy or root-side validation | `RootCoreException` |
+| Binder transport failure or root process death | `RemoteException` |
+
+A range that is locally well-formed but exceeds the actual remote array
+bounds is rejected by the root process as `RootCoreException` with code
+`INVALID_ARGUMENT`.
+
 Binder death closes the client session. A new session can be opened
 independently after the previous session has terminated.
 
