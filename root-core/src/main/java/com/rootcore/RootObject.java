@@ -1,6 +1,5 @@
 package com.rootcore;
 
-import com.rootcore.internal.RootCoreResponse;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -96,14 +95,12 @@ public final class RootObject<T> implements AutoCloseable {
         if (decoded == null) return null;
         if (returnType == Object.class) return (R) decoded;
         if (!RootCoreTypes.box(returnType).isInstance(decoded)) {
-            throw new RootCoreException(new RootCoreResponse.Error(
-                    "TYPE_MISMATCH",
-                    IllegalStateException.class.getName(),
+            throw new ClassCastException(
                     "Remote result is " + decoded.getClass().getName()
-                            + ", not " + returnType.getName(),
-                    "INVOKE_METHOD",
+                            + ", not " + returnType.getName() +
+                    "INVOKE_METHOD" +
                     null
-            ));
+            );
         }
         return (R) decoded;
     }
@@ -125,7 +122,7 @@ public final class RootObject<T> implements AutoCloseable {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Method did not return a remote object: " + methodName
             );
         }
@@ -151,7 +148,7 @@ public final class RootObject<T> implements AutoCloseable {
         if (decoded == null) return null;
         if (fieldType == Object.class) return (R) decoded;
         if (!RootCoreTypes.box(fieldType).isInstance(decoded)) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Field value is not of requested type " + fieldType.getName()
             );
         }
@@ -171,7 +168,7 @@ public final class RootObject<T> implements AutoCloseable {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Field is not a remote object: " + fieldName
             );
         }
@@ -204,7 +201,7 @@ public final class RootObject<T> implements AutoCloseable {
         if (decoded == null) return null;
         if (elementType != Object.class
                 && !RootCoreTypes.box(elementType).isInstance(decoded)) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Array element is not of requested type "
                             + elementType.getName()
             );
@@ -221,7 +218,7 @@ public final class RootObject<T> implements AutoCloseable {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Array element is not a remote object"
             );
         }
