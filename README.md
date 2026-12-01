@@ -142,6 +142,14 @@ application's ClassLoader. Constructors and invoked methods execute as UID 0.
 - `getField(...)` and `getObjectField(...)`
 - `setField(...)`
 - `close()`
+- `getArrayLength()`, `getArrayElement(...)` and `setArrayElement(...)` for remote arrays
+
+Arrays (except `byte[]`), lists, sets, maps and other object results are
+returned as live `RootObject<T>` handles. Operations on these handles affect
+the original object in the root process. Collection contract methods such as
+`List.get/add`, `Set.contains/add` and `Map.get/put/remove` are available
+through `invoke(...)`. These contract methods require the `INVOKE`
+capability. Array element reads and writes use `READ` and `WRITE`.
 
 A remote object handle belongs to its creating session. Handles from another
 session cannot be used as arguments in the current session.
@@ -191,14 +199,23 @@ does not need separate flags for static methods or static fields.
         .add(int.class, 42)
         .build();
 
-Supported values include null, primitive wrappers, strings, byte arrays,
-arrays, lists, sets, maps with string keys and `RootObject` references.
+Supported argument values include null, primitive wrappers, strings, byte
+arrays, arrays, lists, sets, maps with string keys and `RootObject`
+references. Ordinary client-side arrays and collections are copied into the
+root process when passed as arguments. Pass a `RootObject` to share an
+existing root-side object by reference.
+
+Object results (including arrays except `byte[]`, lists, sets and maps) are
+returned as live remote handles rather than snapshots. Use
+`invokeObject(...)` or `getObjectField(...)` when the result is an object.
+Use `RootObject.getArrayLength()`, `getArrayElement(...)` and
+`setArrayElement(...)` to work with remote arrays. `byte[]` remains a
+bounded binary value and is copied across the Binder boundary.
 
 Numeric arguments are not implicitly converted between primitive types.
-Pass values matching the declared parameter types.
-
-Recursive value graphs are bounded. Cyclic containers, excessive nesting,
-oversized collections, strings and byte arrays are rejected.
+Pass values matching the declared parameter types. Recursive argument value
+graphs are bounded; cyclic client-side argument containers, excessive
+nesting, oversized collections, strings and byte arrays are rejected.
 
 For lower-level protocol access, use `RootCoreRequest`, `RootCoreResponse`
 and `RootCoreValue` with `RootCoreSession.execute()`.
