@@ -20,8 +20,8 @@ import com.rootcore.RootCallback;
 import com.rootcore.RootCallbackRef;
 import com.rootcore.RootCoreException;
 import com.rootcore.RootCorePolicy;
-import com.rootcore.RootCoreRequest;
-import com.rootcore.RootCoreResponse;
+import com.rootcore.internal.RootCoreRequest;
+import com.rootcore.internal.RootCoreResponse;
 import com.rootcore.RootCoreValue;
 import com.rootcore.RootCoreSession;
 import com.rootcore.RootClass;
@@ -1439,7 +1439,7 @@ public final class MainActivity extends Activity {
                 operation,
                 arguments
         );
-        return target.execute(request);
+        return com.rootcore.SmokeTestProtocol.execute(target, request);
     }
 
     private Map<String, RootCoreValue> rawInvokeArguments(
