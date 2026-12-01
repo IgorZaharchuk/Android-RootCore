@@ -5,6 +5,17 @@ All notable changes to Android-RootCore are documented in this file.
 The format is based on Keep a Changelog.
 This project uses semantic versioning.
 
+## [Unreleased]
+
+### Changed
+
+- Advance the wire protocol to version 3.
+- Remove the dedicated content-provider query and activity-launch operations.
+- Remove extension value payloads and their policy configuration.
+- Keep root functionality centered on the typed remote-object model and its
+  nine protocol operations.
+- Remove the provider and activity smoke-test fixtures.
+
 ## [0.9.1] - 2026-11-28
 
 Initial documented pre-1.0 release.
