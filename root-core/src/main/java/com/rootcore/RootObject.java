@@ -1,5 +1,7 @@
 package com.rootcore;
 
+import com.rootcore.internal.RootCoreResponse;
+
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
