@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
+import java.util.HashMap;
 
 public final class RootCoreSession implements AutoCloseable {
 
@@ -59,6 +60,8 @@ public final class RootCoreSession implements AutoCloseable {
     private volatile boolean closed;
     private final Object stateLock = new Object();
     private final ExecutorService binderExecutor;
+    private final ExecutorService callbackExecutor;
+    private final Map<String, RootCallback> callbacks = new HashMap<>();
 
     private RootCoreSession(
             Context context,
@@ -85,6 +88,19 @@ public final class RootCoreSession implements AutoCloseable {
                     Thread thread = new Thread(
                             task,
                             "RootCoreSession-" + sessionId
+                    );
+                    thread.setDaemon(true);
+                    return thread;
+                },
+                new ThreadPoolExecutor.AbortPolicy()
+        );
+        this.callbackExecutor = new ThreadPoolExecutor(
+                CALLBACK_EXECUTOR_THREADS, CALLBACK_EXECUTOR_THREADS,
+                0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(CALLBACK_EXECUTOR_QUEUE_CAPACITY),
+                task -> {
+                    Thread thread = new Thread(
+                            task, "RootCoreCallback-" + sessionId
                     );
                     thread.setDaemon(true);
                     return thread;
@@ -207,6 +223,26 @@ public final class RootCoreSession implements AutoCloseable {
                             int callingUid = Binder.getCallingUid();
                             verifiedRootUid.set(callingUid);
                             return callingUid;
+                        }
+
+                        @Override
+                        public Bundle invokeCallback(
+                                String callbackSessionId,
+                                String callbackId,
+                                Bundle encodedValue
+                        ) {
+                            if (Binder.getCallingUid() != 0) {
+                                return callbackFailure(new SecurityException(
+                                        "Callback caller is not root"));
+                            }
+                            RootCoreSession session = sessionRef.get();
+                            if (session == null) {
+                                return callbackFailure(new IllegalStateException(
+                                        "RootCore session is not ready"));
+                            }
+                            return session.dispatchCallback(
+                                    callbackSessionId, callbackId, encodedValue
+                            );
                         }
                     };
 
@@ -400,10 +436,121 @@ public final class RootCoreSession implements AutoCloseable {
     }
 
     private static final int BINDER_EXECUTOR_THREADS = 4;
+    private static final int CALLBACK_EXECUTOR_THREADS = 16;
+    private static final int CALLBACK_EXECUTOR_QUEUE_CAPACITY = 16;
+    private static final long CALLBACK_TIMEOUT_MS = 20_000L;
     private static final int BINDER_EXECUTOR_QUEUE_CAPACITY = 64;
     private static final long BINDER_CALL_TIMEOUT_MS = 25_000L;
     private static final long ROOT_PROCESS_REAPER_TIMEOUT_MS = 20_000L;
     private static final int PER_USER_UID_RANGE = 100_000;
+
+    /** Registers a client-process callback for use by root-side objects. */
+    public RootCallbackRef registerCallback(RootCallback callback) {
+        if (callback == null) throw new IllegalArgumentException("Callback is null");
+        String callbackId = UUID.randomUUID().toString();
+        synchronized (stateLock) {
+            ensureOpen();
+            callbacks.put(callbackId, callback);
+        }
+        return new RootCallbackRef(this, callbackId, sessionId);
+    }
+
+    boolean isCallbackRegistered(String callbackId) {
+        synchronized (stateLock) {
+            return !closed && callbacks.containsKey(callbackId);
+        }
+    }
+
+    void unregisterCallback(String callbackId) {
+        synchronized (stateLock) { callbacks.remove(callbackId); }
+    }
+
+    private Bundle dispatchCallback(
+            String callbackSessionId, String callbackId, Bundle encodedValue
+    ) {
+        try {
+            if (!sessionId.equals(callbackSessionId)) {
+                throw new SecurityException("Callback belongs to another session");
+            }
+            RootCoreValue input = RootCoreCodec.decodeValue(encodedValue);
+            validateCallbackValue(input, 0);
+            RootCallback callback;
+            synchronized (stateLock) {
+                ensureOpen();
+                callback = callbacks.get(callbackId);
+            }
+            if (callback == null) {
+                throw new IllegalStateException("Unknown or released callback reference");
+            }
+            Future<RootCoreValue> future = callbackExecutor.submit(
+                    () -> callback.onCall(input)
+            );
+            try {
+                RootCoreValue result = future.get(
+                        CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS
+                );
+                if (result == null) {
+                    throw new IllegalStateException("Callback returned a null Java reference");
+                }
+                validateCallbackValue(result, 0);
+                Bundle response = new Bundle();
+                response.putBoolean("success", true);
+                response.putBundle("result", RootCoreCodec.encodeValue(result));
+                return response;
+            } catch (TimeoutException error) {
+                future.cancel(true);
+                throw new TimeoutException("Callback timed out after "
+                        + CALLBACK_TIMEOUT_MS + " ms");
+            } catch (InterruptedException error) {
+                future.cancel(true);
+                Thread.currentThread().interrupt();
+                throw error;
+            } catch (ExecutionException error) {
+                Throwable cause = error.getCause();
+                if (cause instanceof Exception) throw (Exception) cause;
+                if (cause instanceof Error) throw (Error) cause;
+                throw new IllegalStateException("Callback failed", cause);
+            }
+        } catch (Throwable error) {
+            return callbackFailure(error);
+        }
+    }
+
+    private static void validateCallbackValue(RootCoreValue value, int depth) {
+        if (value == null || depth > 16) {
+            throw new IllegalArgumentException("Invalid or excessively nested callback value");
+        }
+        switch (value.getKind()) {
+            case OBJECT_REF:
+            case CALLBACK_REF:
+                throw new IllegalArgumentException(
+                        "Callback payloads cannot contain remote references");
+            case ARRAY:
+            case LIST:
+            case SET:
+                for (RootCoreValue item : value.asSequence()) {
+                    validateCallbackValue(item, depth + 1);
+                }
+                break;
+            case MAP:
+                for (RootCoreValue item : value.asFields().values()) {
+                    validateCallbackValue(item, depth + 1);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static Bundle callbackFailure(Throwable error) {
+        Bundle response = new Bundle();
+        response.putBoolean("success", false);
+        response.putString("errorType", error.getClass().getName());
+        String message = String.valueOf(error.getMessage());
+        if (message.length() > 4096) message = message.substring(0, 4096);
+        response.putString("errorMessage", message);
+        return response;
+    }
 
     public RootCoreResponse execute(RootCoreRequest request)
             throws RemoteException {
@@ -804,6 +951,9 @@ public final class RootCoreSession implements AutoCloseable {
             remote.close();
         } catch (Throwable ignored) {
         }
+        synchronized (stateLock) { callbacks.clear(); }
+        callbackExecutor.shutdownNow();
+
         for (Runnable pending : binderExecutor.shutdownNow()) {
             if (pending instanceof Future<?>) {
                 ((Future<?>) pending).cancel(false);

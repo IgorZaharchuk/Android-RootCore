@@ -16,6 +16,8 @@ import android.widget.Toast;
 
 import com.rootcore.RootCore;
 import com.rootcore.RootCoreArguments;
+import com.rootcore.RootCallback;
+import com.rootcore.RootCallbackRef;
 import com.rootcore.RootCoreException;
 import com.rootcore.RootCorePolicy;
 import com.rootcore.RootCoreRequest;
@@ -427,6 +429,59 @@ public final class MainActivity extends Activity {
                 } catch (RootCoreException expected) {
                     check("implicit numeric widening is rejected",
                             "INVALID_ARGUMENT".equals(expected.getCode()));
+                }
+            });
+
+            run("Client callback supports reentrant RootCore calls", () -> {
+                RootCallbackRef callback = opened.registerCallback(value -> {
+                    try (RootObject<SmokeFixture> nested =
+                                 opened.createObject(SmokeFixture.class)) {
+                        check("nested RootCore session remains usable",
+                                nested.getField("counter", Integer.class) == 1);
+                    }
+                    return RootCoreValue.of(value.asInt() + 1);
+                });
+                try {
+                    int result = tested.invoke(
+                            "invokeCallback", Integer.class,
+                            RootCoreArguments.builder()
+                                    .add(RootCallback.class, callback).build()
+                    );
+                    check("callback result returned to root-side method", result == 42);
+                } finally {
+                    callback.close();
+                }
+                check("callback reference closes locally", callback.isClosed());
+                try {
+                    tested.invoke(
+                            "invokeCallback", Integer.class,
+                            RootCoreArguments.builder()
+                                    .add(RootCallback.class, callback).build()
+                    );
+                    throw new AssertionError("Closed callback reference was accepted");
+                } catch (IllegalStateException expected) {
+                    check("closed callback reference is rejected", true);
+                }
+            });
+
+            run("Callback exceptions return through the root invocation", () -> {
+                RootCallbackRef callback = opened.registerCallback(value -> {
+                    throw new IllegalArgumentException("expected callback failure");
+                });
+                try {
+                    try {
+                        tested.invoke(
+                                "invokeCallback", Integer.class,
+                                RootCoreArguments.builder()
+                                        .add(RootCallback.class, callback).build()
+                        );
+                        throw new AssertionError("Callback exception was swallowed");
+                    } catch (RootCoreException expected) {
+                        check("callback failure is visible to root caller",
+                                expected.getMessage().contains("RootCore callback failed"));
+                    }
+                } finally {
+                    callback.close();
                 }
             });
 

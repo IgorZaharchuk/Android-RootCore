@@ -7,12 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Immutable typed value used by RootCore Protocol v3. */
+/** Immutable typed value used by RootCore Protocol v4. */
 public final class RootCoreValue {
     public enum Kind {
         NULL(0), VOID(1), BOOLEAN(2), BYTE(3), SHORT(4), INT(5),
         LONG(6), FLOAT(7), DOUBLE(8), STRING(9), BYTE_ARRAY(10),
-        ARRAY(11), LIST(12), MAP(13), OBJECT_REF(14), SET(15);
+        ARRAY(11), LIST(12), MAP(13), OBJECT_REF(14), SET(15),
+        CALLBACK_REF(16);
 
         private final int code;
         Kind(int code) { this.code = code; }
@@ -113,6 +114,17 @@ public final class RootCoreValue {
             }
         }
         return scalar(kind, Collections.unmodifiableMap(copy));
+    }
+
+    public static RootCoreValue callbackRef(String callbackId, String sessionId) {
+        if (callbackId == null || callbackId.isEmpty()
+                || sessionId == null || sessionId.isEmpty()) {
+            throw new IllegalArgumentException("Callback ID and session ID must be non-empty");
+        }
+        LinkedHashMap<String, RootCoreValue> ref = new LinkedHashMap<>();
+        ref.put("callbackId", of(callbackId));
+        ref.put("sessionId", of(sessionId));
+        return scalar(Kind.CALLBACK_REF, Collections.unmodifiableMap(ref));
     }
 
     public static RootCoreValue objectRef(String objectId, String sessionId, String typeName) {

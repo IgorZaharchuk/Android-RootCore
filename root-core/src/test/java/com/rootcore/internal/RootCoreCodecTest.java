@@ -40,7 +40,7 @@ public final class RootCoreCodecTest {
     }
 
     @Test
-    public void protocolV3ValueKindCodesAreContiguousAndRejectRemovedCodes() {
+    public void protocolV4ValueKindCodesIncludeCallbackReferences() {
         assertEquals(14, RootCoreValue.Kind.OBJECT_REF.getCode());
         assertEquals(15, RootCoreValue.Kind.SET.getCode());
         assertEquals(
@@ -51,14 +51,27 @@ public final class RootCoreCodecTest {
                 RootCoreValue.Kind.SET,
                 RootCoreValue.Kind.fromCode(15)
         );
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> RootCoreValue.Kind.fromCode(16)
+        assertEquals(
+                RootCoreValue.Kind.CALLBACK_REF,
+                RootCoreValue.Kind.fromCode(16)
         );
         assertThrows(
                 IllegalArgumentException.class,
                 () -> RootCoreValue.Kind.fromCode(17)
         );
+    }
+
+    @Test
+    public void callbackReferencesRoundTripWithSessionIdentity() {
+        RootCoreValue callback = RootCoreValue.callbackRef("callback-id", "session-id");
+        RootCoreValue decoded = RootCoreCodec.decodeValue(
+                RootCoreCodec.encodeValue(callback)
+        );
+        assertEquals(RootCoreValue.Kind.CALLBACK_REF, decoded.getKind());
+        assertEquals("callback-id",
+                decoded.asFields().get("callbackId").asString());
+        assertEquals("session-id",
+                decoded.asFields().get("sessionId").asString());
     }
 
     @Test

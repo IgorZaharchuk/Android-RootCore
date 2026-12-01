@@ -79,7 +79,14 @@ public final class RootCoreArguments {
 
         EncodeBudget budget = new EncodeBudget();
         List<RootCoreValue> result = new ArrayList<>(values.size());
-        for (Object value : values) {
+        for (int i = 0; i < values.size(); i++) {
+            Object value = values.get(i);
+            if (value instanceof RootCallbackRef
+                    && !parameterTypes.get(i).isAssignableFrom(RootCallback.class)) {
+                throw new IllegalArgumentException(
+                        "Callback reference requires RootCallback or a compatible parameter type"
+                );
+            }
             result.add(encode(value, sessionId, 0, budget));
         }
         return result;
@@ -105,6 +112,16 @@ public final class RootCoreArguments {
         budget.visit(depth);
 
         if (value == null) return RootCoreValue.nullValue();
+
+        if (value instanceof RootCallbackRef) {
+            RootCallbackRef callback = (RootCallbackRef) value;
+            if (!sessionId.equals(callback.sessionId())) {
+                throw new IllegalArgumentException(
+                        "RootCallbackRef belongs to another session"
+                );
+            }
+            return callback.referenceValue();
+        }
 
         if (value instanceof RootObject<?>) {
             RootObject<?> object = (RootObject<?>) value;

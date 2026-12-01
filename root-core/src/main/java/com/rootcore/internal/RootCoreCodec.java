@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bundle-based wire codec for RootCore Protocol v3. */
+/** Bundle-based wire codec for RootCore Protocol v4. */
 public final class RootCoreCodec {
     public static final int PROTOCOL_VERSION = RootCoreRequest.PROTOCOL_VERSION;
 
@@ -166,6 +166,7 @@ public final class RootCoreCodec {
             }
             case MAP:
             case OBJECT_REF:
+            case CALLBACK_REF:
                 out.putBundle("fields", encodeFields(value.asFields(), depth + 1, budget));
                 break;
             default:
@@ -240,7 +241,8 @@ public final class RootCoreCodec {
                 return RootCoreValue.list(items);
             }
             case MAP:
-            case OBJECT_REF: {
+            case OBJECT_REF:
+            case CALLBACK_REF: {
                 Map<String, RootCoreValue> fields =
                         decodeFields(requiredBundle(in, "fields"), depth + 1, budget);
                 if (kind == RootCoreValue.Kind.MAP) return RootCoreValue.map(fields);
@@ -250,6 +252,9 @@ public final class RootCoreCodec {
                             requiredFieldString(fields, "sessionId"),
                             requiredFieldString(fields, "typeName"));
                 }
+                return RootCoreValue.callbackRef(
+                        requiredFieldString(fields, "callbackId"),
+                        requiredFieldString(fields, "sessionId"));
             }
             default:
                 throw new IllegalArgumentException("Unsupported value kind");

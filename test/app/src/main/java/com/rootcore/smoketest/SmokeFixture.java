@@ -1,5 +1,8 @@
 package com.rootcore.smoketest;
 
+import com.rootcore.RootCallback;
+import com.rootcore.RootCoreValue;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -131,6 +134,10 @@ public final class SmokeFixture {
 
     public void killRootProcess() {
         android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    public int invokeCallback(RootCallback callback) throws Exception {
+        return callback.onCall(RootCoreValue.of(41)).asInt();
     }
 
     public static int staticAdd(int first, int second) {

@@ -10,7 +10,7 @@ operation and supplies the policy that authorizes the requested capabilities.
 
 ## Project status
 
-- Version: `0.10.0`
+- Version: `0.11.0`
 - Protocol: version 3
 - Minimum Android version: Android 10 (API 29)
 - Compile SDK: 35
@@ -236,7 +236,7 @@ and `RootCoreValue` with `RootCoreSession.execute()`.
 
 ## Typed operations
 
-Protocol v3 defines 9 operations:
+Protocol v4 defines 9 operations:
 
 | Operation | Purpose |
 |---|---|
@@ -336,3 +336,30 @@ policy enforcement and Android framework interactions on actual hardware.
 
 Android-RootCore is distributed under the Apache License, Version 2.0.
 See [LICENSE](LICENSE).
+
+
+## Client callbacks (Protocol v4)
+
+Register a callback in the application process and pass its reference to a
+root-side constructor or method whose parameter type is `RootCallback`.
+
+```java
+RootCallbackRef callback = session.registerCallback(value ->
+        RootCoreValue.of("completed"));
+
+RootCoreArguments arguments = RootCoreArguments.builder()
+        .add(RootCallback.class, callback)
+        .build();
+
+RootObject<?> object = session.createObject(MyRootSideType.class, arguments);
+```
+
+Callbacks execute synchronously in the application process on a bounded
+executor separate from outgoing RootCore Binder calls, so a callback may call
+the same session again. Each callback has a 20-second execution deadline.
+Closing `RootCallbackRef` prevents new invocations; an invocation already
+dispatched may finish. Closing the session unregisters all callbacks.
+
+Callback input and output use `RootCoreValue` and are transferred by value.
+They may contain scalars, byte arrays, arrays, lists, sets, and maps, but may
+not contain remote object references or callback references.

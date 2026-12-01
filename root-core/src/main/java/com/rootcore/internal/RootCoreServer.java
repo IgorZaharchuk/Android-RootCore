@@ -27,6 +27,8 @@ import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 import com.rootcore.RootCorePolicy;
+import com.rootcore.RootCallback;
+import com.rootcore.RootCoreValue;
 import com.rootcore.ipc.IRootCoreManager;
 import com.rootcore.ipc.IRootCoreClient;
 
@@ -48,6 +50,8 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     private static final int MAX_CONCURRENT_OPERATIONS = 16;
 
     private IBinder clientToken;
+    private IRootCoreClient client;
+    private final Map<String, RootCallback> callbackProxies = new HashMap<>();
     private IBinder.DeathRecipient deathRecipient;
     private volatile boolean connected;
     private volatile boolean closed;
@@ -136,6 +140,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             );
         }
 
+        this.client = client;
         clientToken = client.asBinder();
         deathRecipient = this::onClientDied;
         clientToken.linkToDeath(deathRecipient, 0);
@@ -1024,6 +1029,8 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 return requireScalarType(value.asByteArray(), target);
             case OBJECT_REF:
                 return acquireObjectValue(value, target, leases);
+            case CALLBACK_REF:
+                return callbackProxy(value, target);
             case ARRAY:
             case LIST:
             case SET: {
@@ -1163,6 +1170,56 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             return rootTypeName(type.getComponentType()) + "[]";
         }
         return type.getName();
+    }
+
+    private Object callbackProxy(RootCoreValue value, Class<?> target) {
+        if (!target.isAssignableFrom(RootCallback.class)) {
+            throw new IllegalArgumentException(
+                    "CALLBACK_REF requires RootCallback or a compatible parameter type"
+            );
+        }
+        Map<String, RootCoreValue> fields = value.asFields();
+        String callbackId = stringArg(fields, "callbackId");
+        String callbackSessionId = stringArg(fields, "sessionId");
+        if (!sessionId.equals(callbackSessionId)) {
+            throw new SecurityException("Callback belongs to another session");
+        }
+        synchronized (callbackProxies) {
+            RootCallback existing = callbackProxies.get(callbackId);
+            if (existing != null) return existing;
+            IRootCoreClient callbackClient = client;
+            if (callbackClient == null || !connected || closed) {
+                throw new IllegalStateException("RootCore client callback is unavailable");
+            }
+            RootCallback proxy = argument -> {
+                if (argument == null) {
+                    throw new IllegalArgumentException("Callback argument is null");
+                }
+                RootCoreSessionValueValidator.validate(argument);
+                Bundle response = callbackClient.invokeCallback(
+                        sessionId, callbackId, RootCoreCodec.encodeValue(argument)
+                );
+                if (response == null) {
+                    throw new IllegalStateException("Callback returned no response");
+                }
+                if (!response.getBoolean("success", false)) {
+                    String type = response.getString("errorType", "java.lang.Exception");
+                    String message = response.getString("errorMessage", "Callback failed");
+                    throw new IllegalStateException(
+                            "RootCore callback failed: " + type + ": " + message
+                    );
+                }
+                Bundle encodedResult = response.getBundle("result");
+                if (encodedResult == null) {
+                    throw new IllegalStateException("Callback response has no result");
+                }
+                RootCoreValue result = RootCoreCodec.decodeValue(encodedResult);
+                RootCoreSessionValueValidator.validate(result);
+                return result;
+            };
+            callbackProxies.put(callbackId, proxy);
+            return proxy;
+        }
     }
 
     private Object acquireObjectValue(

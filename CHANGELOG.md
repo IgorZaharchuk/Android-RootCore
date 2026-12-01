@@ -1,3 +1,10 @@
+## [0.11.0] - 2026-12-01
+
+- Add session-scoped client callbacks to the object model.
+- Add callback references as a Protocol v4 value kind.
+- Add reverse Binder callback dispatch with bounded execution, deadlines,
+  explicit release, and callback-by-value payload validation.
+
 # Changelog
 
 All notable changes to Android-RootCore are documented in this file.
