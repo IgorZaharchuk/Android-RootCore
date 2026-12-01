@@ -80,6 +80,14 @@ public final class SmokeFixture {
         return value;
     }
 
+    public int[] echoIntArray(int[] value) {
+        return value;
+    }
+
+    public Child[] createChildArray(String first, String second) {
+        return new Child[]{new Child(first), new Child(second)};
+    }
+
     public byte[] echoBytes(byte[] value) {
         return value;
     }
