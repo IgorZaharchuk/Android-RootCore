@@ -39,7 +39,8 @@ public final class RootObject<T> implements AutoCloseable {
             Map<String, RootCoreValue> fields, String name
     ) {
         RootCoreValue value = fields.get(name);
-        if (value == null || value.getKind() != RootCoreValue.Kind.STRING) {
+        if (value == null || value.getKind() != RootCoreValue.Kind.STRING
+                || value.asString().isEmpty()) {
             throw new IllegalArgumentException(
                     "Malformed object reference: " + name
             );
