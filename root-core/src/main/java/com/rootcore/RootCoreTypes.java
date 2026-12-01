@@ -5,17 +5,6 @@ final class RootCoreTypes {
     private RootCoreTypes() {
     }
 
-    static Object normalizeCharacter(Object value, Class<?> expectedType) {
-        if ((expectedType == char.class || expectedType == Character.class)
-                && value instanceof String) {
-            String text = (String) value;
-            if (text.length() == 1) {
-                return text.charAt(0);
-            }
-        }
-        return value;
-    }
-
     static Class<?> box(Class<?> type) {
         if (!type.isPrimitive()) return type;
         if (type == boolean.class) return Boolean.class;
