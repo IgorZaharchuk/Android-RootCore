@@ -613,17 +613,28 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     ObjectEntry entry = requireObject(args.get("object"));
     Object target = entry.acquireLease();
     try {
-        String name = stringArg(args, "fieldName");
         if (target.getClass().isArray()) {
-            if ("$length".equals(name)) {
+            if (args.containsKey("arrayLength")) {
+                com.rootcore.RootCoreValue marker =
+                        requiredArg(args, "arrayLength");
+                if (marker.getKind() != com.rootcore.RootCoreValue.Kind.BOOLEAN
+                        || !marker.asBoolean()) {
+                    throw new IllegalArgumentException("Invalid array length request");
+                }
                 return com.rootcore.RootCoreValue.of(
                         java.lang.reflect.Array.getLength(target)
                 );
             }
-            int index = parseArrayIndex(name);
+            int index = intArg(args, "arrayIndex");
             Object item = java.lang.reflect.Array.get(target, index);
             return toRootValue(item, target.getClass().getComponentType());
         }
+        if (args.containsKey("arrayLength") || args.containsKey("arrayIndex")) {
+            throw new IllegalArgumentException(
+                    "Array access fields require an array target"
+            );
+        }
+        String name = stringArg(args, "fieldName");
         java.lang.reflect.Field field = findField(entry.type(), name);
         requireClientClassOrigin(field.getDeclaringClass());
 
@@ -647,9 +658,8 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     List<ObjectEntry> leases = new ArrayList<>();
 
     try {
-        String name = stringArg(args, "fieldName");
         if (target.getClass().isArray()) {
-            int index = parseArrayIndex(name);
+            int index = intArg(args, "arrayIndex");
             Class<?> componentType = target.getClass().getComponentType();
             Object value = fromRootValue(
                     requiredArg(args, "value"), componentType, leases
@@ -657,6 +667,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             java.lang.reflect.Array.set(target, index, value);
             return com.rootcore.RootCoreValue.voidValue();
         }
+        if (args.containsKey("arrayIndex")) {
+            throw new IllegalArgumentException(
+                    "Array access fields require an array target"
+            );
+        }
+        String name = stringArg(args, "fieldName");
         java.lang.reflect.Field field = findField(entry.type(), name);
         requireClientClassOrigin(field.getDeclaringClass());
 
@@ -783,18 +799,16 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         return value.asString();
     }
 
-    private static int parseArrayIndex(String fieldName) {
-        if (fieldName == null || !fieldName.startsWith("$index:")) {
-            throw new IllegalArgumentException("Invalid array member");
+    private static int intArg(
+            Map<String, com.rootcore.RootCoreValue> args, String key
+    ) {
+        com.rootcore.RootCoreValue value = requiredArg(args, key);
+        if (value.getKind() != com.rootcore.RootCoreValue.Kind.INT) {
+            throw new IllegalArgumentException("Expected INT: " + key);
         }
-        final int index;
-        try {
-            index = Integer.parseInt(fieldName.substring(7));
-        } catch (NumberFormatException error) {
-            throw new IllegalArgumentException("Invalid array index", error);
-        }
-        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
-        return index;
+        int result = value.asInt();
+        if (result < 0) throw new IndexOutOfBoundsException("Negative array index");
+        return result;
     }
 
     private static final int MAX_TYPE_ARRAY_DEPTH = 16;
