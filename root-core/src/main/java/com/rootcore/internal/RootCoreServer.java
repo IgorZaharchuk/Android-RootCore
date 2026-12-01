@@ -535,8 +535,16 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         Class<?>[] parameterTypes = typeArray(args.get("parameterTypes"));
         Object[] values = objectArray(args.get("arguments"), parameterTypes, leases);
 
-        Method method = findMethod(entry.type(), methodName, parameterTypes);
-        requireClientClassOrigin(method.getDeclaringClass());
+        Method method;
+        try {
+            method = findMethod(entry.type(), methodName, parameterTypes);
+            requireClientClassOrigin(method.getDeclaringClass());
+        } catch (SecurityException notClientMethod) {
+            method = findSafeCollectionMethod(
+                    target, methodName, parameterTypes
+            );
+            if (method == null) throw notClientMethod;
+        }
         if (method.getDeclaringClass() == Object.class) {
             throw new SecurityException("Object base methods are not callable");
         }
@@ -1147,6 +1155,33 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             }
         }
         leases.clear();
+    }
+
+    private static Method findSafeCollectionMethod(
+            Object target, String name, Class<?>[] parameterTypes
+    ) {
+        Class<?> contract = null;
+        if (target instanceof java.util.List) {
+            contract = java.util.List.class;
+        } else if (target instanceof java.util.Set) {
+            contract = java.util.Set.class;
+        } else if (target instanceof java.util.Collection) {
+            contract = java.util.Collection.class;
+        } else if (target instanceof java.util.Map) {
+            contract = java.util.Map.class;
+        } else if (target instanceof java.util.Iterator) {
+            contract = java.util.Iterator.class;
+        } else if (target instanceof java.util.Map.Entry) {
+            contract = java.util.Map.Entry.class;
+        } else if (target instanceof Iterable) {
+            contract = Iterable.class;
+        }
+        if (contract == null) return null;
+        try {
+            return contract.getMethod(name, parameterTypes);
+        } catch (NoSuchMethodException ignored) {
+            return null;
+        }
     }
 
     private static Method findMethod(
