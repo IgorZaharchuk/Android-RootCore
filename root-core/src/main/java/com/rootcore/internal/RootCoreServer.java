@@ -920,27 +920,27 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     private Object[] objectArray(
-        com.rootcore.RootCoreValue value,
-        Class<?>[] types,
-        List<ObjectEntry> leases
-) throws Throwable {
-    if (value == null
-            || (value.getKind() != com.rootcore.RootCoreValue.Kind.ARRAY
-            && value.getKind() != com.rootcore.RootCoreValue.Kind.LIST)) {
-        throw new IllegalArgumentException("arguments must be ARRAY or LIST");
-    }
+            com.rootcore.RootCoreValue value,
+            Class<?>[] types,
+            List<ObjectEntry> leases
+    ) throws Throwable {
+        if (value == null
+                || (value.getKind() != com.rootcore.RootCoreValue.Kind.ARRAY
+                && value.getKind() != com.rootcore.RootCoreValue.Kind.LIST)) {
+            throw new IllegalArgumentException("arguments must be ARRAY or LIST");
+        }
 
-    List<com.rootcore.RootCoreValue> items = value.asSequence();
-    if (items.size() != types.length) {
-        throw new IllegalArgumentException("Argument count does not match parameter count");
-    }
+        List<com.rootcore.RootCoreValue> items = value.asSequence();
+        if (items.size() != types.length) {
+            throw new IllegalArgumentException("Argument count does not match parameter count");
+        }
 
-    Object[] result = new Object[items.size()];
-    for (int i = 0; i < items.size(); i++) {
-        result[i] = fromRootValue(items.get(i), types[i], leases);
+        Object[] result = new Object[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            result[i] = fromRootValue(items.get(i), types[i], leases);
+        }
+        return result;
     }
-    return result;
-}
 
     private static Object requireScalarType(Object value, Class<?> target) {
         Class<?> expected = target.isPrimitive()
@@ -969,121 +969,121 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     private Object fromRootValue(
-        com.rootcore.RootCoreValue value,
-        Class<?> target,
-        List<ObjectEntry> leases
-) throws Throwable {
-    if (value == null) throw new IllegalArgumentException("Value is null");
+            com.rootcore.RootCoreValue value,
+            Class<?> target,
+            List<ObjectEntry> leases
+    ) throws Throwable {
+        if (value == null) throw new IllegalArgumentException("Value is null");
 
-    switch (value.getKind()) {
-        case NULL:
-            if (target.isPrimitive()) {
-                throw new IllegalArgumentException("NULL for primitive");
-            }
-            return null;
-        case BOOLEAN: return requireScalarType(value.asBoolean(), target);
-        case BYTE: return requireScalarType(value.asByte(), target);
-        case SHORT: return requireScalarType(value.asShort(), target);
-        case INT: return requireScalarType(value.asInt(), target);
-        case LONG: return requireScalarType(value.asLong(), target);
-        case FLOAT: return requireScalarType(value.asFloat(), target);
-        case DOUBLE: return requireScalarType(value.asDouble(), target);
-        case STRING:
-            if (target == char.class || target == Character.class) {
-                String text = value.asString();
-                if (text.length() != 1) {
-                    throw new IllegalArgumentException("Expected one character");
+        switch (value.getKind()) {
+            case NULL:
+                if (target.isPrimitive()) {
+                    throw new IllegalArgumentException("NULL for primitive");
                 }
-                return text.charAt(0);
-            }
-            return requireScalarType(value.asString(), target);
-        case BYTE_ARRAY:
-            return requireScalarType(value.asByteArray(), target);
-        case OBJECT_REF:
-            return acquireObjectValue(value, target, leases);
-        case ARRAY:
-        case LIST:
-        case SET: {
-            List<com.rootcore.RootCoreValue> items = value.asSequence();
+                return null;
+            case BOOLEAN: return requireScalarType(value.asBoolean(), target);
+            case BYTE: return requireScalarType(value.asByte(), target);
+            case SHORT: return requireScalarType(value.asShort(), target);
+            case INT: return requireScalarType(value.asInt(), target);
+            case LONG: return requireScalarType(value.asLong(), target);
+            case FLOAT: return requireScalarType(value.asFloat(), target);
+            case DOUBLE: return requireScalarType(value.asDouble(), target);
+            case STRING:
+                if (target == char.class || target == Character.class) {
+                    String text = value.asString();
+                    if (text.length() != 1) {
+                        throw new IllegalArgumentException("Expected one character");
+                    }
+                    return text.charAt(0);
+                }
+                return requireScalarType(value.asString(), target);
+            case BYTE_ARRAY:
+                return requireScalarType(value.asByteArray(), target);
+            case OBJECT_REF:
+                return acquireObjectValue(value, target, leases);
+            case ARRAY:
+            case LIST:
+            case SET: {
+                List<com.rootcore.RootCoreValue> items = value.asSequence();
 
-            if (value.getKind() == com.rootcore.RootCoreValue.Kind.ARRAY) {
-                Class<?> component;
-                if (target.isArray()) {
-                    component = target.getComponentType();
-                } else if (target == Object.class
-                        && value.getComponentTypeName() != null) {
-                    component = loadClientType(value.getComponentTypeName());
-                } else if (target == Object.class) {
-                    component = Object.class;
-                } else {
-                    throw new UnsupportedOperationException(
-                            "Array cannot be converted to " + target
+                if (value.getKind() == com.rootcore.RootCoreValue.Kind.ARRAY) {
+                    Class<?> component;
+                    if (target.isArray()) {
+                        component = target.getComponentType();
+                    } else if (target == Object.class
+                            && value.getComponentTypeName() != null) {
+                        component = loadClientType(value.getComponentTypeName());
+                    } else if (target == Object.class) {
+                        component = Object.class;
+                    } else {
+                        throw new UnsupportedOperationException(
+                                "Array cannot be converted to " + target
+                        );
+                    }
+
+                    Object array = java.lang.reflect.Array.newInstance(
+                            component, items.size()
                     );
+                    for (int i = 0; i < items.size(); i++) {
+                        java.lang.reflect.Array.set(
+                                array, i, fromRootValue(items.get(i), component, leases)
+                        );
+                    }
+                    return array;
                 }
 
-                Object array = java.lang.reflect.Array.newInstance(
-                        component, items.size()
-                );
-                for (int i = 0; i < items.size(); i++) {
-                    java.lang.reflect.Array.set(
-                            array, i, fromRootValue(items.get(i), component, leases)
-                    );
+                if (value.getKind() == com.rootcore.RootCoreValue.Kind.SET) {
+                    if (target != Object.class
+                            && !target.isAssignableFrom(java.util.LinkedHashSet.class)) {
+                        throw new UnsupportedOperationException(
+                                "SET cannot be converted to " + target
+                        );
+                    }
+                    java.util.LinkedHashSet<Object> set =
+                            new java.util.LinkedHashSet<>();
+                    for (com.rootcore.RootCoreValue item : items) {
+                        set.add(fromRootValue(item, Object.class, leases));
+                    }
+                    return set;
                 }
-                return array;
-            }
 
-            if (value.getKind() == com.rootcore.RootCoreValue.Kind.SET) {
-                if (target != Object.class
-                        && !target.isAssignableFrom(java.util.LinkedHashSet.class)) {
-                    throw new UnsupportedOperationException(
-                            "SET cannot be converted to " + target
-                    );
+                if (target == Object.class
+                        || target.isAssignableFrom(ArrayList.class)) {
+                    ArrayList<Object> list = new ArrayList<>();
+                    for (com.rootcore.RootCoreValue item : items) {
+                        list.add(fromRootValue(item, Object.class, leases));
+                    }
+                    return list;
                 }
-                java.util.LinkedHashSet<Object> set =
-                        new java.util.LinkedHashSet<>();
-                for (com.rootcore.RootCoreValue item : items) {
-                    set.add(fromRootValue(item, Object.class, leases));
-                }
-                return set;
-            }
 
-            if (target == Object.class
-                    || target.isAssignableFrom(ArrayList.class)) {
-                ArrayList<Object> list = new ArrayList<>();
-                for (com.rootcore.RootCoreValue item : items) {
-                    list.add(fromRootValue(item, Object.class, leases));
-                }
-                return list;
-            }
-
-            throw new UnsupportedOperationException(
-                    "LIST cannot be converted to " + target
-            );
-        }
-        case MAP: {
-            if (target != Object.class
-                    && !target.isAssignableFrom(LinkedHashMap.class)) {
                 throw new UnsupportedOperationException(
-                        "MAP cannot be converted to " + target
+                        "LIST cannot be converted to " + target
                 );
             }
+            case MAP: {
+                if (target != Object.class
+                        && !target.isAssignableFrom(LinkedHashMap.class)) {
+                    throw new UnsupportedOperationException(
+                            "MAP cannot be converted to " + target
+                    );
+                }
 
-            Map<String, Object> map = new LinkedHashMap<>();
-            for (Map.Entry<String, com.rootcore.RootCoreValue> entry
-                    : value.asFields().entrySet()) {
-                map.put(
-                        entry.getKey(),
-                        fromRootValue(entry.getValue(), Object.class, leases)
-                );
+                Map<String, Object> map = new LinkedHashMap<>();
+                for (Map.Entry<String, com.rootcore.RootCoreValue> entry
+                        : value.asFields().entrySet()) {
+                    map.put(
+                            entry.getKey(),
+                            fromRootValue(entry.getValue(), Object.class, leases)
+                    );
+                }
+                return map;
             }
-            return map;
+            case VOID:
+                throw new IllegalArgumentException("VOID cannot be used as an argument");
+            default:
+                throw new IllegalArgumentException("Unsupported value kind");
         }
-        case VOID:
-            throw new IllegalArgumentException("VOID cannot be used as an argument");
-        default:
-            throw new IllegalArgumentException("Unsupported value kind");
     }
-}
 
     private com.rootcore.RootCoreValue toRootValue(
             Object value, Class<?> declaredType
