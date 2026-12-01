@@ -52,6 +52,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     private IBinder clientToken;
     private IRootCoreClient client;
     private final Map<String, RootCallback> callbackProxies = new HashMap<>();
+    private static final int MAX_CALLBACK_PROXIES = 256;
     private IBinder.DeathRecipient deathRecipient;
     private volatile boolean connected;
     private volatile boolean closed;
@@ -1187,6 +1188,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         synchronized (callbackProxies) {
             RootCallback existing = callbackProxies.get(callbackId);
             if (existing != null) return existing;
+            if (callbackProxies.size() >= MAX_CALLBACK_PROXIES) {
+                throw new ResourceLimitException(
+                        "RootCore callback proxy limit reached ("
+                                + MAX_CALLBACK_PROXIES + ")"
+                );
+            }
             IRootCoreClient callbackClient = client;
             if (callbackClient == null || !connected || closed) {
                 throw new IllegalStateException("RootCore client callback is unavailable");
