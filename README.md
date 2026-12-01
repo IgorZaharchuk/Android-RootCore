@@ -135,8 +135,9 @@ Create a remote instance with typed constructor arguments:
 
 The class and its required members must be available to the client
 application's ClassLoader. RootCore API, implementation and IPC classes are
-reserved and cannot be selected as remote targets. Methods and fields declared by application-loaded classes, including
-classes from dependencies loaded by that ClassLoader, are available. For
+reserved and cannot be selected as remote targets. Methods and fields declared
+by application-loaded classes, including classes from dependencies loaded by
+that ClassLoader, are available. For
 parent-loaded platform collection objects, only the documented public
 `java.util` interfaces are exposed; arbitrary parent-loaded platform members
 remain inaccessible. Constructors and invoked methods execute as UID 0.
@@ -162,9 +163,10 @@ reads and writes use `READ` and `WRITE`.
 A remote object handle belongs to its creating session. Handles from another
 session cannot be used as arguments in the current session.
 
-Multiple handles to the same root-side object share its lifecycle. The object
-is closed after its final reference is released. Active invocations are
-allowed to finish before `AutoCloseable.close()` is called.
+Multiple handles to the same root-side object share its registry lifetime.
+When the final handle is released, the object is removed from the registry.
+If it implements `AutoCloseable`, `close()` is called after active invocations
+finish.
 
 ## Static members
 
