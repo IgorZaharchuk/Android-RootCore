@@ -207,8 +207,10 @@ does not need separate flags for static methods or static fields.
 Supported argument values include null, primitive wrappers, strings, byte
 arrays, arrays, lists, sets, maps with string keys and `RootObject`
 references. Ordinary client-side arrays and collections are copied into the
-root process when passed as arguments. Pass a `RootObject` to share an
-existing root-side object by reference.
+root process when passed as arguments. Lists, sets and maps are reconstructed
+as `ArrayList`, `LinkedHashSet` and `LinkedHashMap`; use their collection
+interfaces as parameter types. Pass a `RootObject` to share an existing
+root-side object by reference.
 
 Object results (including arrays except `byte[]`, lists, sets and maps) are
 returned as live remote handles rather than snapshots. Use
