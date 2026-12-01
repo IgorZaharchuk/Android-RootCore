@@ -51,7 +51,7 @@ public final class RootCoreSession implements AutoCloseable {
     private final BroadcastReceiver receiver;
     private final HandlerThread receiverThread;
     private final IRootCoreManager remote;
-    // Retains the local callback Binder so the root peer can call it for authentication.
+    // Retains the local callback Binder for root-peer authentication.
     private final IBinder localToken;
     private final IBinder.DeathRecipient deathRecipient;
     private final AtomicBoolean binderAlive;
