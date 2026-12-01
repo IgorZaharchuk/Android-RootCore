@@ -3,7 +3,6 @@ package com.rootcore.internal;
 import android.os.Bundle;
 
 import com.rootcore.RootCoreRequest;
-import com.rootcore.RootCoreResponse;
 import com.rootcore.RootCoreValue;
 
 import org.junit.Test;
