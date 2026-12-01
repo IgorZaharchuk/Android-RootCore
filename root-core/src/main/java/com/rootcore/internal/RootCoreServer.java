@@ -1027,10 +1027,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                     Class<?> component;
                     if (target.isArray()) {
                         component = target.getComponentType();
-                    } else if (target == Object.class
-                            && value.getComponentTypeName() != null) {
+                    } else if (value.getComponentTypeName() != null) {
                         component = loadClientType(value.getComponentTypeName());
-                    } else if (target == Object.class) {
+                    } else if (target == Object.class
+                            || target == java.io.Serializable.class
+                            || target == Cloneable.class) {
                         component = Object.class;
                     } else {
                         throw new UnsupportedOperationException(
@@ -1044,6 +1045,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                     for (int i = 0; i < items.size(); i++) {
                         java.lang.reflect.Array.set(
                                 array, i, fromRootValue(items.get(i), component, leases)
+                        );
+                    }
+                    if (!target.isInstance(array)) {
+                        throw new IllegalArgumentException(
+                                "Array value is not assignable to " + target
                         );
                     }
                     return array;
