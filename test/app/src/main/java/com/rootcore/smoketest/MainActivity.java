@@ -894,35 +894,33 @@ public final class MainActivity extends Activity {
                         "createChild",
                         RootCoreArguments.builder()
                                 .add(String.class, "replacement").build());
+                RootObject<SmokeFixture.Child> firstChild = null;
+                RootObject<SmokeFixture.Child> replacedChild = null;
+                List<Object> batchChildren = new ArrayList<>();
                 try {
-                    RootObject<SmokeFixture.Child> firstChild =
-                            childArray.getArrayObject(0);
-                    try {
-                        check("object array element handle", "first".equals(
-                                firstChild.invoke("getName", String.class,
-                                        RootCoreArguments.empty())));
-                    } finally {
-                        firstChild.close();
-                    }
+                    firstChild = childArray.getArrayObject(0);
+                    check("object array element handle", "first".equals(
+                            firstChild.invoke("getName", String.class,
+                                    RootCoreArguments.empty())));
+
                     childArray.setArrayElement(1, replacement);
-                    RootObject<SmokeFixture.Child> replacedChild =
-                            childArray.getArrayObject(1);
-                    try {
-                        check("object array accepts remote references", "replacement".equals(
-                                replacedChild.invoke("getName", String.class,
-                                        RootCoreArguments.empty())));
-                    } finally {
-                        replacedChild.close();
-                    }
-                    List<Object> batchChildren =
-                            childArray.getArrayElements(0, 2, Object.class);
+                    replacedChild = childArray.getArrayObject(1);
+                    check("object array accepts remote references", "replacement".equals(
+                            replacedChild.invoke("getName", String.class,
+                                    RootCoreArguments.empty())));
+
+                    batchChildren = childArray.getArrayElements(0, 2, Object.class);
                     check("batch object array read returns remote handles",
                             batchChildren.size() == 2
                                     && batchChildren.get(0) instanceof RootObject);
-                    for (Object childHandle : batchChildren) {
-                        ((RootObject<?>) childHandle).close();
-                    }
                 } finally {
+                    for (Object childHandle : batchChildren) {
+                        if (childHandle instanceof RootObject) {
+                            ((RootObject<?>) childHandle).close();
+                        }
+                    }
+                    if (replacedChild != null) replacedChild.close();
+                    if (firstChild != null) firstChild.close();
                     replacement.close();
                     childArray.close();
                 }
