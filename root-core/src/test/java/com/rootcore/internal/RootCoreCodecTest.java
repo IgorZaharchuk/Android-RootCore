@@ -221,7 +221,7 @@ public final class RootCoreCodecTest {
         fields.put("second", RootCoreValue.of(2));
 
         Bundle encoded = RootCoreCodec.encodeValue(
-                RootCoreValue.struct(fields));
+                RootCoreValue.map(fields));
 
         Bundle encodedFields = encoded.getBundle("fields");
         ArrayList<Bundle> values =
