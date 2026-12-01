@@ -890,8 +890,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 ? ""
                 : targetPackage.getName();
         if ("com.rootcore".equals(packageName)
+                || "com.rootcore.internal".equals(packageName)
                 || packageName.startsWith("com.rootcore.internal.")
+                || "com.rootcore.ipc".equals(packageName)
                 || packageName.startsWith("com.rootcore.ipc.")
+                || "com.rootcore.bootstrap".equals(packageName)
                 || packageName.startsWith("com.rootcore.bootstrap.")) {
             throw new SecurityException(
                     "RootCore implementation classes cannot be remote targets: "
