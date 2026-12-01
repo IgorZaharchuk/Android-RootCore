@@ -1129,14 +1129,28 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             Object target, String name, Class<?>[] parameterTypes
     ) {
         Class<?> contract = null;
-        if (target instanceof java.util.List) {
+        if (target instanceof java.util.NavigableMap) {
+            contract = java.util.NavigableMap.class;
+        } else if (target instanceof java.util.SortedMap) {
+            contract = java.util.SortedMap.class;
+        } else if (target instanceof java.util.Map) {
+            contract = java.util.Map.class;
+        } else if (target instanceof java.util.NavigableSet) {
+            contract = java.util.NavigableSet.class;
+        } else if (target instanceof java.util.SortedSet) {
+            contract = java.util.SortedSet.class;
+        } else if (target instanceof java.util.Deque) {
+            contract = java.util.Deque.class;
+        } else if (target instanceof java.util.Queue) {
+            contract = java.util.Queue.class;
+        } else if (target instanceof java.util.List) {
             contract = java.util.List.class;
         } else if (target instanceof java.util.Set) {
             contract = java.util.Set.class;
         } else if (target instanceof java.util.Collection) {
             contract = java.util.Collection.class;
-        } else if (target instanceof java.util.Map) {
-            contract = java.util.Map.class;
+        } else if (target instanceof java.util.ListIterator) {
+            contract = java.util.ListIterator.class;
         } else if (target instanceof java.util.Iterator) {
             contract = java.util.Iterator.class;
         } else if (target instanceof java.util.Map.Entry) {
