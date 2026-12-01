@@ -3,8 +3,6 @@ package com.rootcore;
 import android.content.Context;
 import android.os.Looper;
 
-import java.util.concurrent.TimeoutException;
-
 public final class RootCore {
 
     private RootCore() {}
