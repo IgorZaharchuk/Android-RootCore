@@ -400,6 +400,7 @@ public final class RootCoreSession implements AutoCloseable {
     private static final int BINDER_EXECUTOR_QUEUE_CAPACITY = 64;
     private static final long BINDER_CALL_TIMEOUT_MS = 25_000L;
     private static final long ROOT_PROCESS_REAPER_TIMEOUT_MS = 20_000L;
+    private static final int PER_USER_UID_RANGE = 100_000;
 
     public RootCoreResponse execute(RootCoreRequest request)
             throws RemoteException {
