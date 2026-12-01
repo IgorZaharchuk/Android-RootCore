@@ -615,6 +615,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         try {
             if (target.getClass().isArray()) {
                 if (args.containsKey("arrayLength")) {
+                    if (args.containsKey("arrayIndex")
+                            || args.containsKey("fieldName")) {
+                        throw new IllegalArgumentException(
+                                "Array length request contains conflicting fields"
+                        );
+                    }
                     com.rootcore.RootCoreValue marker =
                             requiredArg(args, "arrayLength");
                     if (marker.getKind() != com.rootcore.RootCoreValue.Kind.BOOLEAN
@@ -623,6 +629,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                     }
                     return com.rootcore.RootCoreValue.of(
                             java.lang.reflect.Array.getLength(target)
+                    );
+                }
+                if (args.containsKey("fieldName")) {
+                    throw new IllegalArgumentException(
+                            "Array element request contains a field name"
                     );
                 }
                 int index = intArg(args, "arrayIndex");
@@ -659,6 +670,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         try {
             if (target.getClass().isArray()) {
+                if (args.containsKey("fieldName")) {
+                    throw new IllegalArgumentException(
+                            "Array element request contains a field name"
+                    );
+                }
                 int index = intArg(args, "arrayIndex");
                 Class<?> componentType = target.getClass().getComponentType();
                 Object value = fromRootValue(
@@ -667,7 +683,8 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 java.lang.reflect.Array.set(target, index, value);
                 return com.rootcore.RootCoreValue.voidValue();
             }
-            if (args.containsKey("arrayIndex")) {
+            if (args.containsKey("arrayIndex")
+                    || args.containsKey("arrayLength")) {
                 throw new IllegalArgumentException(
                         "Array access fields require an array target"
                 );
