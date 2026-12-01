@@ -41,11 +41,8 @@ public final class RootClass<T> {
             throw new IllegalArgumentException("Field type is null");
         }
 
-        Object value = RootCoreTypes.normalizeCharacter(
-                session.decodeApiValue(
-                        session.getStaticField(className, fieldName),
-                        fieldType
-                ),
+        Object value = session.decodeApiValue(
+                session.getStaticField(className, fieldName),
                 fieldType
         );
 
@@ -115,9 +112,7 @@ public final class RootClass<T> {
                 arguments == null ? RootCoreArguments.empty() : arguments
         );
 
-        Object decoded = RootCoreTypes.normalizeCharacter(
-                session.decodeApiValue(result, returnType), returnType
-        );
+        Object decoded = session.decodeApiValue(result, returnType);
         if (decoded == null) return null;
         if (returnType == Object.class) return (R) decoded;
 
