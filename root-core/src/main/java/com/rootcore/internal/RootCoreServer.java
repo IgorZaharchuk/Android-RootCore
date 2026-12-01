@@ -51,8 +51,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
     private IBinder clientToken;
     private IRootCoreClient client;
-    private final Map<String, RootCallback> callbackProxies = new HashMap<>();
-    private static final int MAX_CALLBACK_PROXIES = 256;
     private IBinder.DeathRecipient deathRecipient;
     private volatile boolean connected;
     private volatile boolean closed;
@@ -1185,48 +1183,41 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         if (!sessionId.equals(callbackSessionId)) {
             throw new SecurityException("Callback belongs to another session");
         }
-        synchronized (callbackProxies) {
-            RootCallback existing = callbackProxies.get(callbackId);
-            if (existing != null) return existing;
-            if (callbackProxies.size() >= MAX_CALLBACK_PROXIES) {
-                throw new ResourceLimitException(
-                        "RootCore callback proxy limit reached ("
-                                + MAX_CALLBACK_PROXIES + ")"
-                );
-            }
-            IRootCoreClient callbackClient = client;
-            if (callbackClient == null || !connected || closed) {
-                throw new IllegalStateException("RootCore client callback is unavailable");
-            }
-            RootCallback proxy = argument -> {
-                if (argument == null) {
-                    throw new IllegalArgumentException("Callback argument is null");
-                }
-                RootCoreSessionValueValidator.validate(argument);
-                Bundle response = callbackClient.invokeCallback(
-                        sessionId, callbackId, RootCoreCodec.encodeValue(argument)
-                );
-                if (response == null) {
-                    throw new IllegalStateException("Callback returned no response");
-                }
-                if (!response.getBoolean("success", false)) {
-                    String type = response.getString("errorType", "java.lang.Exception");
-                    String message = response.getString("errorMessage", "Callback failed");
-                    throw new IllegalStateException(
-                            "RootCore callback failed: " + type + ": " + message
-                    );
-                }
-                Bundle encodedResult = response.getBundle("result");
-                if (encodedResult == null) {
-                    throw new IllegalStateException("Callback response has no result");
-                }
-                RootCoreValue result = RootCoreCodec.decodeValue(encodedResult);
-                RootCoreSessionValueValidator.validate(result);
-                return result;
-            };
-            callbackProxies.put(callbackId, proxy);
-            return proxy;
+
+        IRootCoreClient callbackClient = client;
+        if (callbackClient == null || !connected || closed) {
+            throw new IllegalStateException("RootCore client callback is unavailable");
         }
+
+        // The proxy is owned by the root-side object receiving it. Do not keep
+        // a session-wide cache: released callback references must not consume
+        // server-side slots for the rest of the session.
+        return argument -> {
+            if (argument == null) {
+                throw new IllegalArgumentException("Callback argument is null");
+            }
+            RootCoreSessionValueValidator.validate(argument);
+            Bundle response = callbackClient.invokeCallback(
+                    sessionId, callbackId, RootCoreCodec.encodeValue(argument)
+            );
+            if (response == null) {
+                throw new IllegalStateException("Callback returned no response");
+            }
+            if (!response.getBoolean("success", false)) {
+                String type = response.getString("errorType", "java.lang.Exception");
+                String message = response.getString("errorMessage", "Callback failed");
+                throw new IllegalStateException(
+                        "RootCore callback failed: " + type + ": " + message
+                );
+            }
+            Bundle encodedResult = response.getBundle("result");
+            if (encodedResult == null) {
+                throw new IllegalStateException("Callback response has no result");
+            }
+            RootCoreValue result = RootCoreCodec.decodeValue(encodedResult);
+            RootCoreSessionValueValidator.validate(result);
+            return result;
+        };
     }
 
     private Object acquireObjectValue(
