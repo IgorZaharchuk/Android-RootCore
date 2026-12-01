@@ -16,60 +16,60 @@ import static org.junit.Assert.*;
 public final class RootCorePolicyTest {
 
     @Test
-    public void denyAllRejectsEveryObjectOperation() {
+    public void denyAllRejectsEveryCapability() {
         RootCorePolicy policy = RootCorePolicy.denyAll();
 
-        assertFalse(policy.allowsOperation("CREATE_OBJECT"));
-        assertFalse(policy.allowsOperation("INVOKE_METHOD"));
-        assertFalse(policy.allowsOperation("GET_FIELD"));
-        assertFalse(policy.allowsOperation("SET_STATIC_FIELD"));
+        assertFalse(policy.allowsCreate());
+        assertFalse(policy.allowsInvoke());
+        assertFalse(policy.allowsRead());
+        assertFalse(policy.allowsWrite());
     }
 
     @Test
-    public void grantsOnlyExplicitOperations() {
+    public void grantsOnlyExplicitCapabilities() {
         RootCorePolicy policy = RootCorePolicy.builder()
-                .allowCreateObject()
-                .allowInvokeMethod()
+                .allowCreate()
+                .allowInvoke()
                 .build();
 
-        assertTrue(policy.allowsOperation("CREATE_OBJECT"));
-        assertTrue(policy.allowsOperation("INVOKE_METHOD"));
-        assertFalse(policy.allowsOperation("INVOKE_STATIC_METHOD"));
-        assertFalse(policy.allowsOperation("GET_FIELD"));
+        assertTrue(policy.allowsCreate());
+        assertTrue(policy.allowsInvoke());
+        assertFalse(policy.allowsRead());
+        assertFalse(policy.allowsWrite());
     }
 
     @Test
     public void policyEncodingRoundTrips() {
         RootCorePolicy original = RootCorePolicy.builder()
-                .allowCreateObject()
-                .allowInvokeMethod()
-                .allowGetField()
-                .allowSetField()
+                .allowCreate()
+                .allowInvoke()
+                .allowRead()
                 .build();
 
         RootCorePolicy decoded = RootCorePolicy.decode(original.encode());
 
-        assertTrue(decoded.allowsOperation("CREATE_OBJECT"));
-        assertTrue(decoded.allowsOperation("INVOKE_METHOD"));
-        assertTrue(decoded.allowsOperation("GET_FIELD"));
-        assertTrue(decoded.allowsOperation("SET_FIELD"));
-        assertFalse(decoded.allowsOperation("SET_STATIC_FIELD"));
+        assertTrue(decoded.allowsCreate());
+        assertTrue(decoded.allowsInvoke());
+        assertTrue(decoded.allowsRead());
+        assertFalse(decoded.allowsWrite());
     }
 
     @Test
-    public void invalidOperationNamesAreRejected() {
+    public void unknownCapabilitiesAreRejected() {
+        String encoded = Base64.encodeToString(
+                "{\"capabilities\":[\"EXEC\"]}"
+                        .getBytes(StandardCharsets.UTF_8),
+                Base64.URL_SAFE | Base64.NO_WRAP
+        );
+
         assertThrows(IllegalArgumentException.class,
-                () -> RootCorePolicy.builder().allowOperation("query_provider"));
-        assertThrows(IllegalArgumentException.class,
-                () -> RootCorePolicy.builder().allowOperation("QUERY PROVIDER"));
-        assertThrows(IllegalArgumentException.class,
-                () -> RootCorePolicy.builder().allowOperation(""));
+                () -> RootCorePolicy.decode(encoded));
     }
 
     @Test
-    public void protocolV2PolicyShapeIsRejected() {
+    public void operationBasedPolicyShapesAreRejected() {
         String legacy = Base64.encodeToString(
-                "{\"operations\":[],\"providers\":[]}"
+                "{\"operations\":[\"CREATE_OBJECT\"]}"
                         .getBytes(StandardCharsets.UTF_8),
                 Base64.URL_SAFE | Base64.NO_WRAP
         );
