@@ -885,6 +885,20 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             throw new IllegalArgumentException("Client class is null");
         }
 
+        Package targetPackage = type.getPackage();
+        String packageName = targetPackage == null
+                ? ""
+                : targetPackage.getName();
+        if ("com.rootcore".equals(packageName)
+                || packageName.startsWith("com.rootcore.internal.")
+                || packageName.startsWith("com.rootcore.ipc.")
+                || packageName.startsWith("com.rootcore.bootstrap.")) {
+            throw new SecurityException(
+                    "RootCore implementation classes cannot be remote targets: "
+                            + type.getName()
+            );
+        }
+
         ClassLoader appLoader = context.getClassLoader();
         ClassLoader actual = type.getClassLoader();
 
