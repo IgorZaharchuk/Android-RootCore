@@ -186,7 +186,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         try {
             enforceConnectedClient();
 
-            com.rootcore.RootCoreRequest request =
+            RootCoreRequest request =
                     RootCoreCodec.decodeRequest(encodedRequest);
             requestId = request.getRequestId();
             operation = request.getOperation();
@@ -212,7 +212,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                     RootCoreDispatcher.dispatch(this, request);
 
             Bundle response = RootCoreCodec.encodeResponse(
-                    com.rootcore.RootCoreResponse.success(requestId, result)
+                    RootCoreResponse.success(requestId, result)
             );
 
             // Ownership is now transferred to the client-visible response.
@@ -232,9 +232,9 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
             try {
                 return RootCoreCodec.encodeResponse(
-                        com.rootcore.RootCoreResponse.failure(
+                        RootCoreResponse.failure(
                                 requestId,
-                                new com.rootcore.RootCoreResponse.Error(
+                                new RootCoreResponse.Error(
                                         code,
                                         cause.getClass().getName(),
                                         message,
