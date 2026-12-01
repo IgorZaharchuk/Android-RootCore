@@ -18,6 +18,7 @@ This project uses semantic versioning.
 - Return arrays (except `byte[]`), lists, sets, maps and other object results as live session-scoped handles.
 - Add remote array length, element read and element write APIs.
 - Allow safe `java.util` collection contract methods through remote handles.
+- Remove the unused `STRUCT` wire value and compact Protocol v3 value-kind codes.
 
 ## [0.9.1] - 2026-11-28
 
