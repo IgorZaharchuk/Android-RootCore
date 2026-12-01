@@ -356,7 +356,7 @@ RootObject<?> object = session.createObject(MyRootSideType.class, arguments);
 
 Callbacks execute synchronously in the application process on a bounded
 executor separate from outgoing RootCore Binder calls, so a callback may call
-the same session again. Each callback has a 20-second execution deadline.
+the same session again. Each callback has a 20-second execution deadline. A callback timeout closes the session to prevent permanently blocked callback workers from exhausting the bounded executor.
 Closing `RootCallbackRef` prevents new invocations; an invocation already
 dispatched may finish. Closing the session unregisters all callbacks.
 
