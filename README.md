@@ -166,7 +166,9 @@ session cannot be used as arguments in the current session.
 Multiple handles to the same root-side object share its registry lifetime.
 When the final handle is released, the object is removed from the registry.
 If it implements `AutoCloseable`, `close()` is called after active invocations
-finish.
+finish. The same physical instance cannot be exported again while it remains
+reachable in the root process; this prevents an object from being revived after
+its remote lifetime has ended.
 
 ## Static members
 
