@@ -10,8 +10,8 @@ operation and supplies the policy that authorizes the requested capabilities.
 
 ## Project status
 
-- Version: `0.12.0`
-- Protocol: version 4
+- Version: `0.13.0`
+- Protocol: version 5
 - Minimum Android version: Android 10 (API 29)
 - Compile SDK: 35
 - Public API language: Java
@@ -152,7 +152,7 @@ and invoked methods execute as UID 0.
 - `getField(...)` and `getObjectField(...)`
 - `setField(...)`
 - `close()`
-- `getArrayLength()`, `getArrayElement(...)`, `getArrayObject(...)` and `setArrayElement(...)` for remote arrays
+- `getArrayLength()`, `getArrayElement(...)`, `getArrayObject(...)`, `setArrayElement(...)`, `getArrayElements(...)` and `setArrayElements(...)` for remote arrays
 
 Arrays (except `byte[]`), lists, sets, maps and other object results are
 returned as live `RootObject<T>` handles. Operations on these handles affect
@@ -226,8 +226,12 @@ root-side object by reference.
 Object results (including arrays except `byte[]`, lists, sets and maps) are
 returned as live remote handles rather than snapshots. Use
 `invokeObject(...)` or `getObjectField(...)` when the result is an object.
-Use `RootObject.getArrayLength()`, `getArrayElement(...)` and
-`setArrayElement(...)` to work with remote arrays. `byte[]` remains a
+Use `RootObject.getArrayLength()`, `getArrayElement(...)`, `setArrayElement(...)`,
+`getArrayElements(...)` and `setArrayElements(...)` to work with remote arrays.
+Batch operations transfer up to 1024 elements in one Binder request. Batch
+reads return Java scalar values or remote object handles when `Object.class` is
+requested. Batch writes validate all values before mutating the destination
+range; concurrent access is not isolated. `byte[]` remains a
 bounded binary value and is copied across the Binder boundary.
 
 Numeric arguments are not implicitly converted between primitive types.
@@ -235,12 +239,11 @@ Pass values matching the declared parameter types. Recursive argument value
 graphs are bounded; cyclic client-side argument containers, excessive
 nesting, oversized collections, strings and byte arrays are rejected.
 
-For lower-level protocol access, use `RootCoreRequest`, `RootCoreResponse`
-and `RootCoreValue` with `RootCoreSession.execute()`.
+The protocol is an internal implementation detail. Applications should use the typed session, object and class APIs.
 
 ## Typed operations
 
-Protocol v4 defines 9 operations:
+Protocol v5 defines 11 operations:
 
 | Operation | Purpose |
 |---|---|
@@ -251,6 +254,8 @@ Protocol v4 defines 9 operations:
 | `RELEASE_OBJECT` | Release a remote object reference |
 | `GET_FIELD` | Read an instance field |
 | `SET_FIELD` | Write an instance field |
+| `GET_ARRAY_ELEMENTS` | Read a bounded array range |
+| `SET_ARRAY_ELEMENTS` | Write a bounded array range |
 | `GET_STATIC_FIELD` | Read a static field |
 | `SET_STATIC_FIELD` | Write a static field |
 
@@ -346,7 +351,7 @@ Android-RootCore is distributed under the Apache License, Version 2.0.
 See [LICENSE](LICENSE).
 
 
-## Client callbacks (Protocol v4)
+## Client callbacks (Protocol v5)
 
 Register a callback in the application process and pass its reference to a
 root-side constructor or method whose parameter type is `RootCallback`.
