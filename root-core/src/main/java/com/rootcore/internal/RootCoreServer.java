@@ -336,36 +336,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
 
-
-    com.rootcore.RootCoreValue dispatchTypedOperation(
-            com.rootcore.RootCoreRequest request,
-            String operation
-    ) throws Throwable {
-        Map<String, com.rootcore.RootCoreValue> args = request.getArguments();
-
-        switch (operation) {
-            case "CREATE_OBJECT":
-                return typedCreate(args);
-            case "INVOKE_METHOD":
-                return typedInvoke(args);
-            case "INVOKE_STATIC_METHOD":
-                return typedInvokeStatic(args);
-            case "RELEASE_OBJECT":
-                return typedRelease(args);
-            case "GET_FIELD":
-                return typedGetField(args);
-            case "SET_FIELD":
-                return typedSetField(args);
-            case "GET_STATIC_FIELD":
-                return typedGetStaticField(args);
-            case "SET_STATIC_FIELD":
-                return typedSetStaticField(args);
-            default:
-                throw new IllegalArgumentException("Unsupported operation: " + operation);
-        }
-    }
-
-
     private static final class RegisteredObject {
         final String id;
         final ObjectEntry entry;
@@ -488,7 +458,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         created.clear();
     }
 
-    private com.rootcore.RootCoreValue typedCreate(
+    com.rootcore.RootCoreValue typedCreate(
         Map<String, com.rootcore.RootCoreValue> args
 ) throws Throwable {
     List<ObjectEntry> leases = new ArrayList<>();
@@ -521,7 +491,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 }
 
-    private com.rootcore.RootCoreValue typedInvoke(
+    com.rootcore.RootCoreValue typedInvoke(
         Map<String, com.rootcore.RootCoreValue> args
 ) throws Throwable {
     List<ObjectEntry> leases = new ArrayList<>();
@@ -566,7 +536,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 }
 
-    private com.rootcore.RootCoreValue typedInvokeStatic(
+    com.rootcore.RootCoreValue typedInvokeStatic(
             Map<String, com.rootcore.RootCoreValue> args
     ) throws Throwable {
         List<ObjectEntry> leases = new ArrayList<>();
@@ -613,7 +583,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
     }
 
-    private com.rootcore.RootCoreValue typedRelease(
+    com.rootcore.RootCoreValue typedRelease(
         Map<String, com.rootcore.RootCoreValue> args
 ) throws Throwable {
     ObjectRef ref = objectRef(args.get("object"));
@@ -637,7 +607,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     return com.rootcore.RootCoreValue.of(true);
 }
 
-    private com.rootcore.RootCoreValue typedGetField(
+    com.rootcore.RootCoreValue typedGetField(
         Map<String, com.rootcore.RootCoreValue> args
 ) throws Throwable {
     ObjectEntry entry = requireObject(args.get("object"));
@@ -669,7 +639,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 }
 
-    private com.rootcore.RootCoreValue typedSetField(
+    com.rootcore.RootCoreValue typedSetField(
         Map<String, com.rootcore.RootCoreValue> args
 ) throws Throwable {
     ObjectEntry entry = requireObject(args.get("object"));
@@ -709,7 +679,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 }
 
-    private com.rootcore.RootCoreValue typedGetStaticField(
+    com.rootcore.RootCoreValue typedGetStaticField(
             Map<String, com.rootcore.RootCoreValue> args
     ) throws Throwable {
         Class<?> type = loadClientType(stringArg(args, "className"));
@@ -725,7 +695,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         return toRootValue(field.get(null), field.getType());
     }
 
-    private com.rootcore.RootCoreValue typedSetStaticField(
+    com.rootcore.RootCoreValue typedSetStaticField(
             Map<String, com.rootcore.RootCoreValue> args
     ) throws Throwable {
         List<ObjectEntry> leases = new ArrayList<>();
