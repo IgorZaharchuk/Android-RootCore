@@ -37,9 +37,7 @@ val generatedRootCoreAssets =
 android.sourceSets.getByName("main").assets.srcDir(generatedRootCoreAssets)
 
 val bootstrapReleaseDir =
-    rootProject.layout.projectDirectory.dir(
-        "root-core-bootstrap/build/outputs/apk/release"
-    )
+    project(":root-core-bootstrap").layout.buildDirectory.dir("outputs/apk/release")
 
 val extractRootCoreBootstrapDex = tasks.register("extractRootCoreBootstrapDex") {
     dependsOn(":root-core-bootstrap:assembleRelease")
@@ -47,7 +45,7 @@ val extractRootCoreBootstrapDex = tasks.register("extractRootCoreBootstrapDex") 
     outputs.file(generatedRootCoreAssets.map { it.file("main.jar") })
 
     doLast {
-        val releaseDir = bootstrapReleaseDir.asFile
+        val releaseDir = bootstrapReleaseDir.get().asFile
         val apkFiles = releaseDir.listFiles { file ->
             file.isFile && file.name.endsWith(".apk")
         }?.toList().orEmpty()
