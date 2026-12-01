@@ -2,7 +2,7 @@ name: Build Android RootCore
 
 on:
   push:
-    branches: ["main", "feature/api-v5-batch-arrays", "protocol-v3-wip"]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
