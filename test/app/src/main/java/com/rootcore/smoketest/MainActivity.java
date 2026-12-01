@@ -37,6 +37,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -787,6 +788,28 @@ public final class MainActivity extends Activity {
                             mapObject.invoke("get", Integer.class,
                                     RootCoreArguments.builder()
                                             .add(Object.class, "added").build())));
+
+                    RootObject<Set> entries = mapObject.invokeObject(
+                            "entrySet", RootCoreArguments.empty());
+                    RootObject<Iterator> iterator = null;
+                    RootObject<Map.Entry> entry = null;
+                    try {
+                        iterator = entries.invokeObject(
+                                "iterator", RootCoreArguments.empty());
+                        entry = iterator.invokeObject(
+                                "next", RootCoreArguments.empty());
+                        check("nested collection handles preserve map entry access",
+                                "text".equals(entry.invoke(
+                                        "getKey", String.class,
+                                        RootCoreArguments.empty()))
+                                        && "value".equals(entry.invoke(
+                                                "getValue", String.class,
+                                                RootCoreArguments.empty())));
+                    } finally {
+                        if (entry != null) entry.close();
+                        if (iterator != null) iterator.close();
+                        entries.close();
+                    }
                 } finally {
                     mapObject.close();
                 }
