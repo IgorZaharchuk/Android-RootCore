@@ -396,6 +396,23 @@ public final class MainActivity extends Activity {
                                 "overload", String.class,
                                 RootCoreArguments.builder()
                                         .add(int.class, 7).build())));
+                check("long overload requires a long value",
+                        "long:7".equals(tested.invoke(
+                                "overload", String.class,
+                                RootCoreArguments.builder()
+                                        .add(long.class, 7L).build())));
+                try {
+                    tested.invoke(
+                            "overload", String.class,
+                            RootCoreArguments.builder()
+                                    .add(long.class, 7).build());
+                    throw new AssertionError(
+                            "Implicit integer-to-long conversion was accepted"
+                    );
+                } catch (RootCoreException expected) {
+                    check("implicit numeric widening is rejected",
+                            "INVALID_ARGUMENT".equals(expected.getCode()));
+                }
             });
 
             run("Inherited class and interface method resolution", () -> {
