@@ -16,6 +16,8 @@ import android.os.RemoteException;
 import com.rootcore.ipc.IRootCoreManager;
 import com.rootcore.ipc.IRootCoreClient;
 import com.rootcore.internal.RootCoreCodec;
+import com.rootcore.internal.RootCoreRequest;
+import com.rootcore.internal.RootCoreResponse;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -562,7 +564,7 @@ public final class RootCoreSession implements AutoCloseable {
         return response;
     }
 
-    public RootCoreResponse execute(RootCoreRequest request)
+    RootCoreResponse execute(RootCoreRequest request)
             throws RemoteException {
         if (request == null) throw new IllegalArgumentException("Request is null");
         Bundle encoded = RootCoreCodec.encodeRequest(request);
