@@ -886,45 +886,7 @@ public final class RootCoreSession implements AutoCloseable {
         synchronized (stateLock) {
             ensureOpen();
             try {
-                future = binderExecutor.submit(() -> {
-                String tag = "RootCore";
-                String prefix = "CLIENT_BINDER_CALL ";
-                android.util.Log.i(
-                        tag,
-                        prefix + "BEGIN operation=" + operation
-                                + " session=" + sessionId.substring(0, 8)
-                                + " thread=" + Thread.currentThread().getName()
-                );
-                try {
-                    T result = call.call();
-                    android.util.Log.i(
-                            tag,
-                            prefix + "RETURN operation=" + operation
-                                    + " session=" + sessionId.substring(0, 8)
-                                    + " resultNull=" + (result == null)
-                    );
-                    return result;
-                } catch (Exception error) {
-                    android.util.Log.e(
-                            tag,
-                            prefix + "THROW operation=" + operation
-                                    + " session=" + sessionId.substring(0, 8)
-                                    + " type=" + error.getClass().getName()
-                                    + " message=" + error.getMessage(),
-                            error
-                    );
-                    throw error;
-                } catch (Error error) {
-                    android.util.Log.e(
-                            tag,
-                            prefix + "ERROR operation=" + operation
-                                    + " session=" + sessionId.substring(0, 8)
-                                    + " type=" + error.getClass().getName(),
-                            error
-                    );
-                    throw error;
-                }
-                });
+                future = binderExecutor.submit(call);
             } catch (RejectedExecutionException error) {
                 close();
                 throw remoteException(
@@ -951,8 +913,8 @@ public final class RootCoreSession implements AutoCloseable {
         } catch (InterruptedException error) {
             future.cancel(true);
 
-            // Binder может игнорировать interruption. Закрываем сессию,
-            // чтобы сервер и root-процесс не остались бесхозными.
+            // Binder calls may ignore thread interruption. Close the session so the server
+            // and root process cannot be left orphaned.
             close();
 
             Thread.currentThread().interrupt();
