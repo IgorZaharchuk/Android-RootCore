@@ -85,6 +85,22 @@ public class ObjectRegistryTest {
     }
 
     @Test
+    public void arrayHandleUsesCanonicalTypeNameForRelease() throws Exception {
+        RootCoreServer.ObjectRegistry registry =
+                new RootCoreServer.ObjectRegistry();
+        Object array = new String[]{"one", "two"};
+        String typeName = RootCoreServer.rootTypeName(array.getClass());
+
+        assertEquals("java.lang.String[]", typeName);
+
+        RootCoreServer.ObjectEntry entry =
+                registry.register("array", new RootCoreServer.ObjectEntry(array));
+        assertSame(entry, registry.release("array", typeName));
+        assertTrue(entry.isClosing());
+        assertNull(entry.closeAndWait(2_000));
+    }
+
+    @Test
     public void equalButDistinctInstancesHaveDifferentEntries() {
         RootCoreServer.ObjectRegistry registry =
                 new RootCoreServer.ObjectRegistry();
