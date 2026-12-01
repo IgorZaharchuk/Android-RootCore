@@ -652,46 +652,95 @@ public final class MainActivity extends Activity {
                                         .add(int.class, 22).build()) == 42);
             });
 
-            run("Transfer scalar and array values", () -> {
+            run("Transfer scalar and remote array values", () -> {
                 check("nullable string",
                         tested.invoke("echo", String.class,
                                 RootCoreArguments.builder()
                                         .add(String.class, null).build()) == null);
-                String[] array = tested.invoke(
-                        "echoArray", String[].class,
+                RootObject<String[]> array = tested.invokeObject(
+                        "echoArray",
                         RootCoreArguments.builder()
                                 .add(String[].class, new String[]{"a", "b", "c"})
                                 .build());
-                check("string array", Arrays.equals(
-                        new String[]{"a", "b", "c"}, array));
+                try {
+                    check("remote array length", array.getArrayLength() == 3);
+                    check("remote array element", "b".equals(
+                            array.getArrayElement(1, String.class)));
+                    array.setArrayElement(1, "changed");
+                    check("array mutation affects root object",
+                            "changed".equals(array.getArrayElement(1, String.class)));
+                } finally {
+                    array.close();
+                }
 
                 byte[] bytes = new byte[]{0, 1, 2, 127, -1};
-                check("byte array", Arrays.equals(bytes, tested.invoke(
+                check("byte array remains a binary value", Arrays.equals(bytes, tested.invoke(
                         "echoBytes", byte[].class,
                         RootCoreArguments.builder()
                                 .add(byte[].class, bytes).build())));
             });
 
-            run("Transfer list, set and map values", () -> {
+            run("Collections remain live remote objects", () -> {
                 List<String> list = new ArrayList<>(Arrays.asList("one", "two"));
-                Object listResult = tested.invoke(
-                        "echoList", Object.class,
+                RootObject<List> listObject = tested.invokeObject(
+                        "echoList",
                         RootCoreArguments.builder().add(List.class, list).build());
-                check("list contents", list.equals(listResult));
+                try {
+                    check("list size", listObject.invoke(
+                            "size", Integer.class, RootCoreArguments.empty()) == 2);
+                    listObject.invoke("add", Boolean.class,
+                            RootCoreArguments.builder()
+                                    .add(Object.class, "three").build());
+                    check("list mutation persists", listObject.invoke(
+                            "get", String.class,
+                            RootCoreArguments.builder().add(int.class, 2).build())
+                            .equals("three"));
+                } finally {
+                    listObject.close();
+                }
 
                 Set<String> set = new LinkedHashSet<>(Arrays.asList("red", "blue"));
-                Object setResult = tested.invoke(
-                        "echoSet", Object.class,
+                RootObject<Set> setObject = tested.invokeObject(
+                        "echoSet",
                         RootCoreArguments.builder().add(Set.class, set).build());
-                check("set contents", set.equals(setResult));
+                try {
+                    check("set contains original value", setObject.invoke(
+                            "contains", Boolean.class,
+                            RootCoreArguments.builder()
+                                    .add(Object.class, "red").build()));
+                    setObject.invoke("add", Boolean.class,
+                            RootCoreArguments.builder()
+                                    .add(Object.class, "green").build());
+                    check("set mutation persists", setObject.invoke(
+                            "contains", Boolean.class,
+                            RootCoreArguments.builder()
+                                    .add(Object.class, "green").build()));
+                } finally {
+                    setObject.close();
+                }
 
                 Map<String, Object> map = new LinkedHashMap<>();
                 map.put("text", "value");
                 map.put("number", 23);
-                Object mapResult = tested.invoke(
-                        "echoMap", Object.class,
+                RootObject<Map> mapObject = tested.invokeObject(
+                        "echoMap",
                         RootCoreArguments.builder().add(Map.class, map).build());
-                check("map contents", map.equals(mapResult));
+                try {
+                    check("map value", "value".equals(mapObject.invoke(
+                            "get", String.class,
+                            RootCoreArguments.builder()
+                                    .add(Object.class, "text").build())));
+                    mapObject.invoke("put", Object.class,
+                            RootCoreArguments.builder()
+                                    .add(Object.class, "added")
+                                    .add(Object.class, 44).build());
+                    check("map mutation persists", Integer.valueOf(44).equals(
+                            mapObject.invoke("get", Integer.class,
+                                    RootCoreArguments.builder()
+                                            .add(Object.class, "added").build())));
+                } finally {
+                    mapObject.close();
+                }
             });
 
             run("Recursive value graphs are bounded", () -> {
@@ -713,20 +762,24 @@ public final class MainActivity extends Activity {
                     check("cyclic client argument rejected locally", true);
                 }
 
+                RootObject<List> cyclic = tested.invokeObject(
+                        "selfReferentialList", RootCoreArguments.empty());
                 try {
-                    tested.invoke(
-                            "selfReferentialList",
-                            Object.class,
-                            RootCoreArguments.empty()
-                    );
-                    throw new AssertionError(
-                            "Cyclic root result was accepted"
-                    );
-                } catch (RootCoreException expected) {
-                    check(
-                            "cyclic root result rejected with RESOURCE_LIMIT",
-                            "RESOURCE_LIMIT".equals(expected.getCode())
-                    );
+                    check("self-referential collection remains a remote object",
+                            cyclic.invoke("size", Integer.class,
+                                    RootCoreArguments.empty()) == 1);
+                    RootObject<List> same = cyclic.invokeObject(
+                            "get", RootCoreArguments.builder()
+                                    .add(int.class, 0).build());
+                    try {
+                        check("cyclic element preserves object identity",
+                                same != null && same.getTypeName().equals(
+                                        cyclic.getTypeName()));
+                    } finally {
+                        if (same != null) same.close();
+                    }
+                } finally {
+                    cyclic.close();
                 }
             });
 
