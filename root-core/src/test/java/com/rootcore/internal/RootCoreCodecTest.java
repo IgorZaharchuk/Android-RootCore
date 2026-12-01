@@ -40,7 +40,7 @@ public final class RootCoreCodecTest {
     }
 
     @Test
-    public void protocolV4ValueKindCodesIncludeCallbackReferences() {
+    public void protocolV5ValueKindCodesIncludeCallbackReferences() {
         assertEquals(14, RootCoreValue.Kind.OBJECT_REF.getCode());
         assertEquals(15, RootCoreValue.Kind.SET.getCode());
         assertEquals(
@@ -104,7 +104,7 @@ public final class RootCoreCodecTest {
                 RootCoreCodec.encodeRequest(original)
         );
 
-        assertEquals(4, decoded.getProtocolVersion());
+        assertEquals(5, decoded.getProtocolVersion());
         assertEquals("request-1", decoded.getRequestId());
         assertEquals("CREATE_OBJECT", decoded.getOperation());
 
