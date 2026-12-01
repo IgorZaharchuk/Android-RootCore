@@ -904,6 +904,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         ClassLoader appLoader = context.getClassLoader();
         ClassLoader actual = type.getClassLoader();
+        if (appLoader == null || actual == null) {
+            throw new SecurityException(
+                    "Class has no client application class loader: "
+                            + type.getName()
+            );
+        }
 
         // Permit classes defined by the application loader and its
         // descendants (for example, application plugin/dependency loaders).
