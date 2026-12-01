@@ -24,6 +24,19 @@ import static org.junit.Assert.*;
 public final class RootCoreCodecTest {
 
     @Test
+    public void protocolV3ValueKindCodesAreContiguousAndRejectRemovedCodes() {
+        assertEquals(16, RootCoreValue.Kind.SET.getCode());
+        assertEquals(
+                RootCoreValue.Kind.SET,
+                RootCoreValue.Kind.fromCode(16)
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreValue.Kind.fromCode(17)
+        );
+    }
+
+    @Test
     public void requestRoundTripsNestedTypedValues() {
         Map<String, RootCoreValue> nested = new LinkedHashMap<>();
         nested.put("name", RootCoreValue.of("root"));
