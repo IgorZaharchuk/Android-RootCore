@@ -670,9 +670,10 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
         try {
             if (target.getClass().isArray()) {
-                if (args.containsKey("fieldName")) {
+                if (args.containsKey("fieldName")
+                        || args.containsKey("arrayLength")) {
                     throw new IllegalArgumentException(
-                            "Array element request contains a field name"
+                            "Array element request contains conflicting fields"
                     );
                 }
                 int index = intArg(args, "arrayIndex");
