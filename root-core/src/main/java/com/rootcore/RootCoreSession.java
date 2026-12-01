@@ -664,8 +664,6 @@ public final class RootCoreSession implements AutoCloseable {
                 }
                 return result;
             }
-            case EXTENSION:
-                return value;
             default:
                 throw new IllegalArgumentException(
                         "Unsupported RootCore result kind: " + value.getKind()

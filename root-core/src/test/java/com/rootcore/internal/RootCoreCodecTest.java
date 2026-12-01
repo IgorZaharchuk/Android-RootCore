@@ -44,21 +44,18 @@ public final class RootCoreCodecTest {
         nested.put("object", RootCoreValue.objectRef(
                 "object-1", "session-1", "com.example.RootObject"
         ));
-        nested.put("extension", RootCoreValue.extension(
-                "URI", 1, RootCoreValue.of("content://example/items")
-        ));
 
         RootCoreRequest original = new RootCoreRequest(
-                "request-1", "QUERY_PROVIDER", nested
+                "request-1", "CREATE_OBJECT", nested
         );
 
         RootCoreRequest decoded = RootCoreCodec.decodeRequest(
                 RootCoreCodec.encodeRequest(original)
         );
 
-        assertEquals(original.getProtocolVersion(), decoded.getProtocolVersion());
+        assertEquals(3, decoded.getProtocolVersion());
         assertEquals("request-1", decoded.getRequestId());
-        assertEquals("QUERY_PROVIDER", decoded.getOperation());
+        assertEquals("CREATE_OBJECT", decoded.getOperation());
 
         Map<String, RootCoreValue> fields = decoded.getArguments();
         assertEquals("root", fields.get("name").asString());
@@ -76,8 +73,6 @@ public final class RootCoreCodecTest {
         assertEquals(RootCoreValue.Kind.SET, fields.get("set").getKind());
         assertEquals("object-1",
                 fields.get("object").asFields().get("objectId").asString());
-        assertEquals("URI",
-                fields.get("extension").asFields().get("typeId").asString());
     }
 
     @Test

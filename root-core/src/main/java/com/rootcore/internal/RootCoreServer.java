@@ -147,11 +147,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         android.util.Log.i(TAG, "Client connected; callback peer UID=0");
     }
 
-    private void launchActivity(Intent intent) throws RemoteException {
-        enforceConnectedClient();
-        RootActivityLauncher.launch(intent, clientUid, policy);
-    }
-
     private static String safeEnvelopeString(
             Bundle bundle, String key, String fallback
     ) {
@@ -286,10 +281,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 }
                 return;
 
-            case "QUERY_PROVIDER":
-            case "LAUNCH_ACTIVITY":
-                return;
-
             default:
                 throw new IllegalArgumentException(
                         "Unknown RootCore operation: " + operation
@@ -359,244 +350,11 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 return typedGetStaticField(args);
             case "SET_STATIC_FIELD":
                 return typedSetStaticField(args);
-            case "QUERY_PROVIDER":
-                return typedQueryProvider(args);
-            case "LAUNCH_ACTIVITY":
-                return typedLaunchActivity(args);
             default:
                 throw new IllegalArgumentException("Unsupported operation: " + operation);
         }
     }
 
-
-    private com.rootcore.RootCoreValue extensionPayload(
-            com.rootcore.RootCoreValue value,
-            String expectedType,
-            int expectedVersion
-    ) {
-        if (value == null
-                || value.getKind() != com.rootcore.RootCoreValue.Kind.EXTENSION) {
-            throw new IllegalArgumentException("Expected extension " + expectedType);
-        }
-
-        Map<String, com.rootcore.RootCoreValue> envelope = value.asFields();
-        com.rootcore.RootCoreValue type = envelope.get("typeId");
-        com.rootcore.RootCoreValue version = envelope.get("version");
-        com.rootcore.RootCoreValue payload = envelope.get("payload");
-
-        if (type == null || version == null || payload == null
-                || type.getKind() != com.rootcore.RootCoreValue.Kind.STRING
-                || version.getKind() != com.rootcore.RootCoreValue.Kind.INT) {
-            throw new IllegalArgumentException("Malformed extension envelope");
-        }
-
-        if (!expectedType.equals(type.asString())
-                || expectedVersion != version.asInt()) {
-            throw new IllegalArgumentException("Unexpected extension type/version");
-        }
-
-        if (!policy.allowsExtension(expectedType, expectedVersion)) {
-            throw new SecurityException(
-                    "Extension denied by RootCorePolicy: " + expectedType
-            );
-        }
-        return payload;
-    }
-
-    private String decodeUriExtension(com.rootcore.RootCoreValue value) {
-        com.rootcore.RootCoreValue payload =
-                extensionPayload(value, "URI", 1);
-        if (payload.getKind() != com.rootcore.RootCoreValue.Kind.STRING) {
-            throw new IllegalArgumentException("URI payload must be a string");
-        }
-        return payload.asString();
-    }
-
-    private android.content.ComponentName decodeComponentName(
-            com.rootcore.RootCoreValue value
-    ) {
-        com.rootcore.RootCoreValue payload =
-                extensionPayload(value, "COMPONENT_NAME", 1);
-        if (payload.getKind() != com.rootcore.RootCoreValue.Kind.STRUCT) {
-            throw new IllegalArgumentException("ComponentName payload must be a struct");
-        }
-
-        Map<String, com.rootcore.RootCoreValue> fields = payload.asFields();
-        com.rootcore.RootCoreValue pkg = fields.get("packageName");
-        com.rootcore.RootCoreValue cls = fields.get("className");
-
-        if (pkg == null || cls == null
-                || pkg.getKind() != com.rootcore.RootCoreValue.Kind.STRING
-                || cls.getKind() != com.rootcore.RootCoreValue.Kind.STRING) {
-            throw new IllegalArgumentException("Invalid ComponentName payload");
-        }
-        return new android.content.ComponentName(
-                pkg.asString(), cls.asString()
-        );
-    }
-
-    private com.rootcore.RootCoreValue typedQueryProvider(
-            Map<String, com.rootcore.RootCoreValue> args
-    ) throws RemoteException {
-        String uri = decodeUriExtension(requiredArg(args, "uri"));
-
-        String[] projection = null;
-        com.rootcore.RootCoreValue projectionValue = args.get("projection");
-        if (projectionValue != null
-                && projectionValue.getKind()
-                != com.rootcore.RootCoreValue.Kind.NULL) {
-            if (projectionValue.getKind()
-                    != com.rootcore.RootCoreValue.Kind.ARRAY
-                    && projectionValue.getKind()
-                    != com.rootcore.RootCoreValue.Kind.LIST) {
-                throw new IllegalArgumentException("Projection must be an array/list");
-            }
-
-            List<com.rootcore.RootCoreValue> values =
-                    projectionValue.asSequence();
-            projection = new String[values.size()];
-            for (int i = 0; i < values.size(); i++) {
-                if (values.get(i).getKind()
-                        != com.rootcore.RootCoreValue.Kind.STRING) {
-                    throw new IllegalArgumentException(
-                            "Projection entries must be strings"
-                    );
-                }
-                projection[i] = values.get(i).asString();
-            }
-        }
-
-        Bundle result = ExternalProviderQuery.query(
-                uri, projection, clientUid, policy
-        );
-
-        String[] columns = result.getStringArray("columns");
-        ArrayList<Bundle> rows = result.getParcelableArrayList("rows");
-
-        List<com.rootcore.RootCoreValue> columnValues = new ArrayList<>();
-        if (columns != null) {
-            for (String column : columns) {
-                columnValues.add(com.rootcore.RootCoreValue.of(column));
-            }
-        }
-
-        List<com.rootcore.RootCoreValue> rowValues = new ArrayList<>();
-        if (rows != null) {
-            for (Bundle row : rows) {
-                Map<String, com.rootcore.RootCoreValue> cells =
-                        new LinkedHashMap<>();
-                if (columns != null) {
-                    for (int i = 0; i < columns.length; i++) {
-                        Object cell = row.get("c" + i);
-                        com.rootcore.RootCoreValue value;
-                        if (cell == null) {
-                            value = com.rootcore.RootCoreValue.nullValue();
-                        } else if (cell instanceof String) {
-                            value = com.rootcore.RootCoreValue.of((String) cell);
-                        } else if (cell instanceof byte[]) {
-                            value = com.rootcore.RootCoreValue.of((byte[]) cell);
-                        } else if (cell instanceof Long) {
-                            value = com.rootcore.RootCoreValue.of((Long) cell);
-                        } else if (cell instanceof Integer) {
-                            value = com.rootcore.RootCoreValue.of((Integer) cell);
-                        } else if (cell instanceof Double) {
-                            value = com.rootcore.RootCoreValue.of((Double) cell);
-                        } else if (cell instanceof Float) {
-                            value = com.rootcore.RootCoreValue.of((Float) cell);
-                        } else {
-                            throw new IllegalStateException(
-                                    "Unsupported Provider cell value: "
-                                            + cell.getClass().getName()
-                            );
-                        }
-                        cells.put("c" + i, value);
-                    }
-                }
-                rowValues.add(com.rootcore.RootCoreValue.struct(cells));
-            }
-        }
-
-        Map<String, com.rootcore.RootCoreValue> output =
-                new LinkedHashMap<>();
-        output.put("columns", com.rootcore.RootCoreValue.array(columnValues));
-        output.put("rows", com.rootcore.RootCoreValue.array(rowValues));
-        return com.rootcore.RootCoreValue.struct(output);
-    }
-
-    private com.rootcore.RootCoreValue typedLaunchActivity(
-            Map<String, com.rootcore.RootCoreValue> args
-    ) throws RemoteException {
-        com.rootcore.RootCoreValue payload = extensionPayload(
-                requiredArg(args, "intent"), "INTENT", 1
-        );
-        if (payload.getKind() != com.rootcore.RootCoreValue.Kind.STRUCT) {
-            throw new IllegalArgumentException("Intent payload must be a struct");
-        }
-
-        Map<String, com.rootcore.RootCoreValue> fields = payload.asFields();
-        Intent intent = new Intent();
-
-        com.rootcore.RootCoreValue componentValue = fields.get("component");
-        if (componentValue == null) {
-            throw new IllegalArgumentException("Intent component is required");
-        }
-        intent.setComponent(decodeComponentName(componentValue));
-
-        com.rootcore.RootCoreValue action = fields.get("action");
-        if (action != null
-                && action.getKind() != com.rootcore.RootCoreValue.Kind.NULL) {
-            if (action.getKind() != com.rootcore.RootCoreValue.Kind.STRING) {
-                throw new IllegalArgumentException("Intent action must be a string");
-            }
-            intent.setAction(action.asString());
-        }
-
-        com.rootcore.RootCoreValue flags = fields.get("flags");
-        if (flags != null) {
-            if (flags.getKind() != com.rootcore.RootCoreValue.Kind.INT) {
-                throw new IllegalArgumentException("Intent flags must be INT");
-            }
-            intent.setFlags(flags.asInt());
-        }
-
-        com.rootcore.RootCoreValue extras = fields.get("extras");
-        if (extras != null) {
-            if (extras.getKind() != com.rootcore.RootCoreValue.Kind.STRUCT
-                    && extras.getKind() != com.rootcore.RootCoreValue.Kind.MAP) {
-                throw new IllegalArgumentException("Intent extras must be a map");
-            }
-
-            for (Map.Entry<String, com.rootcore.RootCoreValue> entry
-                    : extras.asFields().entrySet()) {
-                String key = entry.getKey();
-                com.rootcore.RootCoreValue item = entry.getValue();
-                switch (item.getKind()) {
-                    case STRING:
-                        intent.putExtra(key, item.asString());
-                        break;
-                    case BOOLEAN:
-                        intent.putExtra(key, item.asBoolean());
-                        break;
-                    case INT:
-                        intent.putExtra(key, item.asInt());
-                        break;
-                    case LONG:
-                        intent.putExtra(key, item.asLong());
-                        break;
-                    case FLOAT:
-                        intent.putExtra(key, item.asFloat());
-                        break;
-                    default:
-                        throw new IllegalArgumentException(
-                                "Unsupported Intent extra type: " + key
-                        );
-                }
-            }
-        }
-
-        launchActivity(intent);
-        return com.rootcore.RootCoreValue.voidValue();
-    }
 
     private static final class RegisteredObject {
         final String id;
@@ -1232,10 +990,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
         case VOID:
             throw new IllegalArgumentException("VOID cannot be used as an argument");
-        case EXTENSION:
-            throw new UnsupportedOperationException(
-                    "EXTENSION codecs are not available in Stage 2"
-            );
         default:
             throw new IllegalArgumentException("Unsupported value kind");
     }

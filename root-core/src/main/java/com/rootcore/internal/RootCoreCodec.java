@@ -12,9 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bundle-based wire codec for RootCore Protocol v2. */
+/** Bundle-based wire codec for RootCore Protocol v3. */
 public final class RootCoreCodec {
-    public static final int PROTOCOL_VERSION = 2;
+    public static final int PROTOCOL_VERSION = 3;
 
     public static final int MAX_REQUEST_BYTES = 256 * 1024;
     public static final int MAX_RESPONSE_BYTES = 256 * 1024;
@@ -167,7 +167,6 @@ public final class RootCoreCodec {
             case MAP:
             case STRUCT:
             case OBJECT_REF:
-            case EXTENSION:
                 out.putBundle("fields", encodeFields(value.asFields(), depth + 1, budget));
                 break;
             default:
@@ -243,8 +242,7 @@ public final class RootCoreCodec {
             }
             case MAP:
             case STRUCT:
-            case OBJECT_REF:
-            case EXTENSION: {
+            case OBJECT_REF: {
                 Map<String, RootCoreValue> fields =
                         decodeFields(requiredBundle(in, "fields"), depth + 1, budget);
                 if (kind == RootCoreValue.Kind.MAP) return RootCoreValue.map(fields);
@@ -255,10 +253,6 @@ public final class RootCoreCodec {
                             requiredFieldString(fields, "sessionId"),
                             requiredFieldString(fields, "typeName"));
                 }
-                return RootCoreValue.extension(
-                        requiredFieldString(fields, "typeId"),
-                        requiredFieldInt(fields, "version"),
-                        requiredField(fields, "payload"));
             }
             default:
                 throw new IllegalArgumentException("Unsupported value kind");
@@ -323,14 +317,6 @@ public final class RootCoreCodec {
             throw new IllegalArgumentException("Invalid field type: " + key);
         }
         return value.asString();
-    }
-
-    private static int requiredFieldInt(Map<String, RootCoreValue> fields, String key) {
-        RootCoreValue value = requiredField(fields, key);
-        if (value.getKind() != RootCoreValue.Kind.INT) {
-            throw new IllegalArgumentException("Invalid field type: " + key);
-        }
-        return value.asInt();
     }
 
     private static Bundle requiredBundle(Bundle bundle, String key) {
