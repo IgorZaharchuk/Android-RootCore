@@ -710,6 +710,15 @@ public final class MainActivity extends Activity {
                     check("remote array length", array.getArrayLength() == 3);
                     check("remote array element", "b".equals(
                             array.getArrayElement(1, String.class)));
+                    try {
+                        array.getArrayElement(3, String.class);
+                        throw new AssertionError(
+                                "Out-of-bounds array access was accepted"
+                        );
+                    } catch (RootCoreException expected) {
+                        check("out-of-bounds array access is INVALID_ARGUMENT",
+                                "INVALID_ARGUMENT".equals(expected.getCode()));
+                    }
                     array.setArrayElement(1, "changed");
                     check("array mutation affects root object",
                             "changed".equals(array.getArrayElement(1, String.class)));
