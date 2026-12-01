@@ -9,7 +9,6 @@ package com.rootcore;
  */
 public final class RootClass<T> {
     private final RootCoreSession session;
-    private final Class<T> type;
     private final String className;
 
     RootClass(RootCoreSession session, Class<T> type) {
@@ -17,7 +16,6 @@ public final class RootClass<T> {
             throw new IllegalArgumentException("Session or class is null");
         }
         this.session = session;
-        this.type = type;
         this.className = RootCoreArguments.typeName(type);
     }
 
@@ -163,6 +161,5 @@ public final class RootClass<T> {
         }
         return new RootObject<>(session, result);
     }
-
 
 }
