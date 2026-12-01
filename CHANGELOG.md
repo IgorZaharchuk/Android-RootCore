@@ -20,6 +20,16 @@ This project uses semantic versioning.
 - Allow safe `java.util` collection contract methods through remote handles.
 - Remove the unused `STRUCT` wire value and compact Protocol v3 value-kind codes.
 
+### Fixed
+
+- Use one canonical type name for remote array references, lookup and release.
+- Enforce exact scalar argument types without reflection-based numeric widening.
+- Reject malformed object references and invalid array access requests.
+- Distinguish null object results from void method results.
+- Prevent RootCore API, implementation and IPC classes from being remote targets.
+- Apply the session-open timeout across bootstrap preparation and Binder connection.
+- Ensure interrupted cleanup still terminates the root process.
+
 ## [0.9.1] - 2026-11-28
 
 Initial documented pre-1.0 release.
