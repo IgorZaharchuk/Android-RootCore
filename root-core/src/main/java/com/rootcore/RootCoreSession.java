@@ -805,7 +805,7 @@ public final class RootCoreSession implements AutoCloseable {
         Class<?> target = expectedType == null ? Object.class : expectedType;
         if (value == null) {
             if (target.isPrimitive()) {
-                throw new IllegalStateException(
+                throw new ClassCastException(
                         "Missing result cannot be decoded as " + target.getName()
                 );
             }
@@ -815,14 +815,14 @@ public final class RootCoreSession implements AutoCloseable {
         switch (value.getKind()) {
             case NULL:
                 if (target.isPrimitive()) {
-                    throw new IllegalStateException(
+                    throw new ClassCastException(
                             "NULL result cannot be decoded as " + target.getName()
                     );
                 }
                 return null;
             case VOID:
                 if (target == void.class || target == Void.class) return null;
-                throw new IllegalStateException(
+                throw new ClassCastException(
                         "VOID result requires void.class or Void.class"
                 );
             case BOOLEAN: return value.asBoolean();
