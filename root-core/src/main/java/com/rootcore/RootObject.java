@@ -270,5 +270,4 @@ public final class RootObject<T> implements AutoCloseable {
         }
     }
 
-
 }
