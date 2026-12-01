@@ -13,7 +13,7 @@ public final class RootCoreValue {
         NULL(0), VOID(1), BOOLEAN(2), BYTE(3), SHORT(4), INT(5),
         LONG(6), FLOAT(7), DOUBLE(8), STRING(9), BYTE_ARRAY(10),
         ARRAY(11), LIST(12), MAP(13), STRUCT(14), OBJECT_REF(15),
-        SET(17);
+        SET(16);
 
         private final int code;
         Kind(int code) { this.code = code; }
