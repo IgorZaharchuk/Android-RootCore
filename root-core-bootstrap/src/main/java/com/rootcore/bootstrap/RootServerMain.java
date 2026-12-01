@@ -12,6 +12,8 @@ import java.lang.reflect.Method;
 
 public final class RootServerMain {
 
+    private static final int PER_USER_UID_RANGE = 100_000;
+
     // Keep the Binder stub strongly reachable for the lifetime of this process.
     private static volatile Object server;
 
@@ -29,7 +31,7 @@ public final class RootServerMain {
             int clientUid = Integer.parseInt(args[1]);
             int userId = Integer.parseInt(args[2]);
             if (packageName.trim().isEmpty() || clientUid < 0 || userId < 0
-                    || userId != clientUid / 100_000) {
+                    || userId != clientUid / PER_USER_UID_RANGE) {
                 throw new IllegalArgumentException(
                         "Invalid client package, UID or Android user"
                 );
