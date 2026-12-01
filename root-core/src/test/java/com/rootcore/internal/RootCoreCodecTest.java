@@ -104,7 +104,7 @@ public final class RootCoreCodecTest {
                 RootCoreCodec.encodeRequest(original)
         );
 
-        assertEquals(3, decoded.getProtocolVersion());
+        assertEquals(4, decoded.getProtocolVersion());
         assertEquals("request-1", decoded.getRequestId());
         assertEquals("CREATE_OBJECT", decoded.getOperation());
 
