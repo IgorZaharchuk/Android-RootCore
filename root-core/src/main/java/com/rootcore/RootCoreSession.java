@@ -595,8 +595,17 @@ public final class RootCoreSession implements AutoCloseable {
 
         switch (value.getKind()) {
             case NULL:
-            case VOID:
+                if (target.isPrimitive()) {
+                    throw new IllegalStateException(
+                            "NULL result cannot be decoded as " + target.getName()
+                    );
+                }
                 return null;
+            case VOID:
+                if (target == void.class || target == Void.class) return null;
+                throw new IllegalStateException(
+                        "VOID result requires void.class or Void.class"
+                );
             case BOOLEAN: return value.asBoolean();
             case BYTE: return value.asByte();
             case SHORT: return value.asShort();
