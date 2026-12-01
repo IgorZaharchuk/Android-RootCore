@@ -837,6 +837,20 @@ public final class MainActivity extends Activity {
                     array.setArrayElement(1, "changed");
                     check("array mutation affects root object",
                             "changed".equals(array.getArrayElement(1, String.class)));
+                    check("batch array read",
+                            array.getArrayElements(0, 3, String.class)
+                                    .equals(Arrays.asList("a", "changed", "c")));
+                    array.setArrayElements(1, Arrays.asList("batch-1", "batch-2"));
+                    check("batch array write",
+                            array.getArrayElements(0, 3, String.class)
+                                    .equals(Arrays.asList("a", "batch-1", "batch-2")));
+                    try {
+                        array.getArrayElements(2, 2, String.class);
+                        throw new AssertionError("Out-of-bounds batch read was accepted");
+                    } catch (RootCoreException expected) {
+                        check("batch range bounds are INVALID_ARGUMENT",
+                                "INVALID_ARGUMENT".equals(expected.getCode()));
+                    }
                 } finally {
                     array.close();
                 }
@@ -852,6 +866,10 @@ public final class MainActivity extends Activity {
                     primitiveArray.setArrayElement(1, 16);
                     check("primitive array mutation", primitiveArray.getArrayElement(
                             1, int.class) == 16);
+                    primitiveArray.setArrayElements(0, Arrays.asList(2, 4, 6));
+                    check("primitive batch array write",
+                            primitiveArray.getArrayElements(0, 3, int.class)
+                                    .equals(Arrays.asList(2, 4, 6)));
                 } finally {
                     primitiveArray.close();
                 }
