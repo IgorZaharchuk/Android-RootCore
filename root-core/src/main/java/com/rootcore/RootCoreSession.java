@@ -580,161 +580,19 @@ public final class RootCoreSession implements AutoCloseable {
                 return value.asByteArray();
             case OBJECT_REF:
                 return new RootObject<>(this, value);
-            case ARRAY: {
-                List<RootCoreValue> items = value.asSequence();
-                Class<?> wireComponentType =
-                        apiArrayComponentType(value.getComponentTypeName());
-                Class<?> componentType = target.isArray()
-                        ? target.getComponentType()
-                        : wireComponentType;
-
-                if (target.isArray()
-                        && componentType != Object.class
-                        && !componentType.isAssignableFrom(wireComponentType)) {
-                    throw new IllegalArgumentException(
-                            "Remote array component "
-                                    + wireComponentType.getTypeName()
-                                    + " cannot be represented as "
-                                    + componentType.getTypeName()
-                                    + "[]; root-side objects must use "
-                                    + "RootObject[] or Object[]"
-                    );
-                }
-
-                Object array = java.lang.reflect.Array.newInstance(
-                        componentType, items.size()
-                );
-                for (int i = 0; i < items.size(); i++) {
-                    Object item = decodeApiValue(items.get(i), componentType);
-                    try {
-                        java.lang.reflect.Array.set(array, i, item);
-                    } catch (IllegalArgumentException | ArrayStoreException error) {
-                        throw new IllegalArgumentException(
-                                "Array element " + i
-                                        + " is incompatible with "
-                                        + componentType.getTypeName(),
-                                error
-                        );
-                    }
-                }
-                return array;
-            }
-            case LIST: {
-                if (target != Object.class
-                        && !target.isAssignableFrom(ArrayList.class)) {
-                    throw new IllegalArgumentException(
-                            "LIST cannot be converted to " + target.getName()
-                    );
-                }
-                List<Object> result = new ArrayList<>();
-                for (RootCoreValue item : value.asSequence()) {
-                    result.add(decodeApiValue(item, Object.class));
-                }
-                return result;
-            }
-            case SET: {
-                if (target != Object.class
-                        && !target.isAssignableFrom(java.util.LinkedHashSet.class)) {
-                    throw new IllegalArgumentException(
-                            "SET cannot be converted to " + target.getName()
-                    );
-                }
-                java.util.LinkedHashSet<Object> result =
-                        new java.util.LinkedHashSet<>();
-                for (RootCoreValue item : value.asSequence()) {
-                    result.add(decodeApiValue(item, Object.class));
-                }
-                return result;
-            }
+            case ARRAY:
+            case LIST:
+            case SET:
             case MAP:
-            case STRUCT: {
-                if (target != Object.class
-                        && !target.isAssignableFrom(LinkedHashMap.class)) {
-                    throw new IllegalArgumentException(
-                            "MAP cannot be converted to " + target.getName()
-                    );
-                }
-                Map<String, Object> result = new LinkedHashMap<>();
-                for (Map.Entry<String, RootCoreValue> entry
-                        : value.asFields().entrySet()) {
-                    result.put(
-                            entry.getKey(),
-                            decodeApiValue(entry.getValue(), Object.class)
-                    );
-                }
-                return result;
-            }
+            case STRUCT:
+                throw new IllegalStateException(
+                        "Protocol v3 object results must use OBJECT_REF, not "
+                                + value.getKind()
+                );
             default:
                 throw new IllegalArgumentException(
                         "Unsupported RootCore result kind: " + value.getKind()
                 );
-        }
-    }
-
-
-
-
-
-
-
-
-    private Class<?> apiArrayComponentType(String typeName) {
-        if (typeName == null || typeName.trim().isEmpty()) {
-            return Object.class;
-        }
-
-        switch (typeName) {
-            case "boolean": return boolean.class;
-            case "byte": return byte.class;
-            case "short": return short.class;
-            case "int": return int.class;
-            case "long": return long.class;
-            case "float": return float.class;
-            case "double": return double.class;
-            case "char": return char.class;
-            case "java.lang.Boolean": return Boolean.class;
-            case "java.lang.Byte": return Byte.class;
-            case "java.lang.Short": return Short.class;
-            case "java.lang.Integer": return Integer.class;
-            case "java.lang.Long": return Long.class;
-            case "java.lang.Float": return Float.class;
-            case "java.lang.Double": return Double.class;
-            case "java.lang.Character": return Character.class;
-            case "java.lang.String": return String.class;
-            case "java.lang.Object": return Object.class;
-
-            // Collection arrays are represented by compatible standard
-            // implementations on the client side.
-            case "java.util.Collection":
-            case "java.util.List":
-            case "java.lang.Iterable":
-                return java.util.List.class;
-            case "java.util.ArrayList":
-                return java.util.ArrayList.class;
-            case "java.util.Set":
-                return java.util.LinkedHashSet.class;
-            case "java.util.AbstractSet":
-                return java.util.LinkedHashSet.class;
-            case "java.util.LinkedHashSet":
-                return java.util.LinkedHashSet.class;
-            case "java.util.Map":
-                return java.util.LinkedHashMap.class;
-            case "java.util.AbstractMap":
-                return java.util.LinkedHashMap.class;
-            case "java.util.HashMap":
-                return java.util.HashMap.class;
-            case "java.util.LinkedHashMap":
-                return java.util.LinkedHashMap.class;
-            default:
-                if (typeName.endsWith("[]")) {
-                    Class<?> nested = apiArrayComponentType(
-                            typeName.substring(0, typeName.length() - 2)
-                    );
-                    return java.lang.reflect.Array.newInstance(nested, 0).getClass();
-                }
-                // Root-side application objects are represented by remote handles,
-                // never by locally fabricated instances of the application's class.
-                return RootObject.class;
         }
     }
 
