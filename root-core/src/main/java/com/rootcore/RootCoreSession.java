@@ -956,10 +956,6 @@ public final class RootCoreSession implements AutoCloseable {
             }
         }
 
-        if (target.exists() && !target.delete()) {
-            throw new IOException("Cannot replace outdated Root Core bootstrap asset");
-        }
-
         File temporary = File.createTempFile("main-", ".jar.tmp", directory);
 
         try {
@@ -973,14 +969,31 @@ public final class RootCoreSession implements AutoCloseable {
                 output.getFD().sync();
             }
 
-            if (!temporary.renameTo(target)) {
-                throw new IOException("Cannot install Root Core bootstrap asset");
+            try (InputStream input = new java.io.FileInputStream(temporary)) {
+                if (!MessageDigest.isEqual(assetHash, sha256(input))) {
+                    throw new IOException(
+                            "Root Core bootstrap asset verification failed"
+                    );
+                }
+            }
+
+            try {
+                android.system.Os.rename(
+                        temporary.getAbsolutePath(), target.getAbsolutePath()
+                );
+            } catch (android.system.ErrnoException error) {
+                throw new IOException(
+                        "Cannot atomically install Root Core bootstrap asset",
+                        error
+                );
             }
 
             return target;
         } finally {
-            if (temporary.exists()) {
-                temporary.delete();
+            if (temporary.exists() && !temporary.delete()) {
+                android.util.Log.w(
+                        "RootCore", "Could not delete temporary bootstrap asset"
+                );
             }
         }
     }
