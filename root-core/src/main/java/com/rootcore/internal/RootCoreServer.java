@@ -259,32 +259,43 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     private void enforceTypedOperationPermission(String operation) {
-        if (!policy.allowsOperation(operation)) {
-            throw new SecurityException(
-                    "Operation denied by RootCorePolicy: " + operation
-            );
-        }
-
+        boolean allowed;
         switch (operation) {
             case "CREATE_OBJECT":
+                allowed = policy.allowsCreate();
+                break;
             case "INVOKE_METHOD":
             case "INVOKE_STATIC_METHOD":
-            case "RELEASE_OBJECT":
+                allowed = policy.allowsInvoke();
+                break;
             case "GET_FIELD":
-            case "SET_FIELD":
             case "GET_STATIC_FIELD":
+                allowed = policy.allowsRead();
+                break;
+            case "SET_FIELD":
             case "SET_STATIC_FIELD":
-                if (Process.myUid() != 0) {
-                    throw new SecurityException(
-                            "Client code execution requires UID 0"
-                    );
-                }
-                return;
-
+                allowed = policy.allowsWrite();
+                break;
+            case "RELEASE_OBJECT":
+                // A client may always relinquish its own session-scoped handle.
+                allowed = true;
+                break;
             default:
                 throw new IllegalArgumentException(
                         "Unknown RootCore operation: " + operation
                 );
+        }
+
+        if (!allowed) {
+            throw new SecurityException(
+                    "Operation denied by RootCorePolicy capability: " + operation
+            );
+        }
+
+        if (Process.myUid() != 0) {
+            throw new SecurityException(
+                    "Client code execution requires UID 0"
+            );
         }
     }
 
