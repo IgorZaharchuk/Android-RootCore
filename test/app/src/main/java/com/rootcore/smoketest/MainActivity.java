@@ -1163,7 +1163,7 @@ public final class MainActivity extends Activity {
             }
         });
 
-        run("Concurrent operations respect the 16-slot gate", () -> {
+        run("Concurrent Binder calls remain within the server gate", () -> {
             RootCoreSession target = RootCore.open(
                     getApplicationContext(), fullPolicy, 30_000L);
 
@@ -1242,10 +1242,12 @@ public final class MainActivity extends Activity {
                     append("  PASS: RESOURCE_LIMIT responses="
                             + resourceLimitErrors.get());
                 } else {
-                    append("  INFO: RootCore gate saturation not reached. "
+                    append("  INFO: Server gate saturation not reached. "
                             + "Observed overlap=" + maximum
-                            + "; Binder transport may have limited concurrency "
-                            + "before the RootCore gate.");
+                            + "; the client Binder executor is capped at 4 calls, "
+                            + "so the device suite cannot reach the 16-slot server "
+                            + "gate through the public API. OperationGateTest verifies "
+                            + "exact 16-slot admission.");
                 }
 
                 fixtureObject.close();
