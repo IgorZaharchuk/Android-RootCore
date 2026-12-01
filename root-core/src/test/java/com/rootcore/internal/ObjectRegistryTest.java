@@ -92,6 +92,7 @@ public class ObjectRegistryTest {
         String typeName = RootCoreServer.rootTypeName(array.getClass());
 
         assertEquals("java.lang.String[]", typeName);
+        assertEquals("int[][]", RootCoreServer.rootTypeName(int[][].class));
 
         RootCoreServer.ObjectEntry entry =
                 registry.register("array", new RootCoreServer.ObjectEntry(array));
