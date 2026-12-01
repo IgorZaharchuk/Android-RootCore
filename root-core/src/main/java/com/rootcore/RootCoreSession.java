@@ -14,8 +14,6 @@ import android.os.Looper;
 import android.os.Process;
 import android.os.RemoteException;
 
-import com.rootcore.RootCoreRequest;
-import com.rootcore.RootCoreResponse;
 import com.rootcore.ipc.IRootCoreManager;
 import com.rootcore.ipc.IRootCoreClient;
 import com.rootcore.internal.RootCoreCodec;
@@ -54,6 +52,7 @@ public final class RootCoreSession implements AutoCloseable {
     private final BroadcastReceiver receiver;
     private final HandlerThread receiverThread;
     private final IRootCoreManager remote;
+    // Retains the local callback Binder so the root peer can call it for authentication.
     private final IBinder localToken;
     private final IBinder.DeathRecipient deathRecipient;
     private final AtomicBoolean binderAlive;
@@ -572,10 +571,6 @@ public final class RootCoreSession implements AutoCloseable {
             throw new RootCoreException(response.getError());
         }
         return response.getResult();
-    }
-
-    Object decodeApiValue(RootCoreValue value) {
-        return decodeApiValue(value, Object.class);
     }
 
     Object decodeApiValue(RootCoreValue value, Class<?> expectedType) {
