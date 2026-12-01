@@ -271,10 +271,12 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 allowed = policy.allowsInvoke();
                 break;
             case "GET_FIELD":
+            case "GET_ARRAY_ELEMENTS":
             case "GET_STATIC_FIELD":
                 allowed = policy.allowsRead();
                 break;
             case "SET_FIELD":
+            case "SET_ARRAY_ELEMENTS":
             case "SET_STATIC_FIELD":
                 allowed = policy.allowsWrite();
                 break;
@@ -711,6 +713,74 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                     requiredArg(args, "value"), field.getType(), leases
             );
             field.set(target, value);
+            return com.rootcore.RootCoreValue.voidValue();
+        } finally {
+            releaseLeases(leases);
+            entry.releaseLease();
+        }
+    }
+
+    com.rootcore.RootCoreValue typedGetArrayElements(
+            Map<String, com.rootcore.RootCoreValue> args
+    ) throws Throwable {
+        ObjectEntry entry = requireObject(args.get("object"));
+        Object target = entry.acquireLease();
+        try {
+            if (!target.getClass().isArray()) {
+                throw new IllegalArgumentException("Array range access requires an array target");
+            }
+            int start = intArg(args, "startIndex");
+            int count = intArg(args, "count");
+            if (count > 1024) throw new ResourceLimitException("Array batch exceeds 1024 elements");
+            int length = java.lang.reflect.Array.getLength(target);
+            if (start > length || count > length - start) {
+                throw new IndexOutOfBoundsException("Array range is out of bounds");
+            }
+            Class<?> componentType = target.getClass().getComponentType();
+            List<com.rootcore.RootCoreValue> values = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                Object item = java.lang.reflect.Array.get(target, start + i);
+                values.add(toRootValue(item, componentType));
+            }
+            return com.rootcore.RootCoreValue.array(values);
+        } finally {
+            entry.releaseLease();
+        }
+    }
+
+    com.rootcore.RootCoreValue typedSetArrayElements(
+            Map<String, com.rootcore.RootCoreValue> args
+    ) throws Throwable {
+        ObjectEntry entry = requireObject(args.get("object"));
+        Object target = entry.acquireLease();
+        List<ObjectEntry> leases = new ArrayList<>();
+        try {
+            if (!target.getClass().isArray()) {
+                throw new IllegalArgumentException("Array range write requires an array target");
+            }
+            com.rootcore.RootCoreValue encoded = requiredArg(args, "values");
+            if (encoded.getKind() != com.rootcore.RootCoreValue.Kind.ARRAY
+                    && encoded.getKind() != com.rootcore.RootCoreValue.Kind.LIST) {
+                throw new IllegalArgumentException("Array range values must be ARRAY or LIST");
+            }
+            List<com.rootcore.RootCoreValue> values = encoded.asSequence();
+            if (values.size() > 1024) throw new ResourceLimitException("Array batch exceeds 1024 elements");
+            int start = intArg(args, "startIndex");
+            int length = java.lang.reflect.Array.getLength(target);
+            if (start > length || values.size() > length - start) {
+                throw new IndexOutOfBoundsException("Array range is out of bounds");
+            }
+            Class<?> componentType = target.getClass().getComponentType();
+            Object converted = java.lang.reflect.Array.newInstance(componentType, values.size());
+            for (int i = 0; i < values.size(); i++) {
+                Object item = fromRootValue(values.get(i), componentType, leases);
+                java.lang.reflect.Array.set(converted, i, item);
+            }
+            // Validate every conversion before mutating the destination array.
+            for (int i = 0; i < values.size(); i++) {
+                java.lang.reflect.Array.set(target, start + i,
+                        java.lang.reflect.Array.get(converted, i));
+            }
             return com.rootcore.RootCoreValue.voidValue();
         } finally {
             releaseLeases(leases);
