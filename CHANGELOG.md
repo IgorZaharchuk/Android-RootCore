@@ -5,7 +5,7 @@ All notable changes to Android-RootCore are documented in this file.
 The format is based on Keep a Changelog.
 This project uses semantic versioning.
 
-## [Unreleased]
+## [0.10.0] - 2026-12-01
 
 ### Changed
 
