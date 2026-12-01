@@ -1038,7 +1038,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             if (target != Object.class
                     && !target.isAssignableFrom(LinkedHashMap.class)) {
                 throw new UnsupportedOperationException(
-                        "MAP/STRUCT cannot be converted to " + target
+                        "MAP cannot be converted to " + target
                 );
             }
 
