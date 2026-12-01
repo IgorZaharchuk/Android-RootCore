@@ -199,6 +199,18 @@ public final class MainActivity extends Activity {
             );
         });
 
+        run("Object creation rejects non-instantiable types", () -> {
+            Map<String, RootCoreValue> args = new LinkedHashMap<>();
+            args.put("className", RootCoreValue.of("java.lang.String[]"));
+            args.put("parameterTypes", RootCoreValue.array(new ArrayList<>()));
+            args.put("arguments", RootCoreValue.array(new ArrayList<>()));
+
+            RootCoreResponse response = executeTyped(
+                    opened, "CREATE_OBJECT", args
+            );
+            expectTypedFailure(response, "INVALID_ARGUMENT", "CREATE_OBJECT");
+        });
+
         run("Remote object handles reject forged session and type references", () -> {
             Map<String, RootCoreValue> createArgs = new LinkedHashMap<>();
             createArgs.put(
