@@ -748,9 +748,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 throw new IllegalArgumentException("Field is not static");
             }
-            if (java.lang.reflect.Modifier.isFinal(field.getModifiers())) {
-                throw new IllegalArgumentException("Final fields cannot be modified");
-            }
             if (!field.isAccessible()) field.setAccessible(true);
 
             Object value = fromRootValue(
