@@ -108,9 +108,8 @@ A session should be closed when it is no longer needed.
 Create a remote instance with typed constructor arguments:
 
     RootCorePolicy policy = RootCorePolicy.builder()
-        .allowCreateObject()
-        .allowInvokeMethod()
-        .allowReleaseObject()
+        .allowCreate()
+        .allowInvoke()
         .build();
 
     RootCoreSession session =
