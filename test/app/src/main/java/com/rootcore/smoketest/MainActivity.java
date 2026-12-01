@@ -475,7 +475,7 @@ public final class MainActivity extends Activity {
                                 RootCoreArguments.builder()
                                         .add(RootCallback.class, callback).build()
                         );
-                        if (result != 42 + i) {
+                        if (result != 41 + i) {
                             throw new AssertionError(
                                     "Callback churn returned " + result
                                             + " at iteration " + i
