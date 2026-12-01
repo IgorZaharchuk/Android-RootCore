@@ -942,6 +942,32 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     return result;
 }
 
+    private static Object requireScalarType(Object value, Class<?> target) {
+        Class<?> expected = target.isPrimitive()
+                ? boxedPrimitiveType(target)
+                : target;
+        if (!expected.isInstance(value)) {
+            throw new IllegalArgumentException(
+                    "Value type " + value.getClass().getName()
+                            + " is not assignable to " + target.getName()
+            );
+        }
+        return value;
+    }
+
+    private static Class<?> boxedPrimitiveType(Class<?> type) {
+        if (type == boolean.class) return Boolean.class;
+        if (type == byte.class) return Byte.class;
+        if (type == short.class) return Short.class;
+        if (type == int.class) return Integer.class;
+        if (type == long.class) return Long.class;
+        if (type == float.class) return Float.class;
+        if (type == double.class) return Double.class;
+        if (type == char.class) return Character.class;
+        if (type == void.class) return Void.class;
+        throw new IllegalArgumentException("Unknown primitive type: " + type);
+    }
+
     private Object fromRootValue(
         com.rootcore.RootCoreValue value,
         Class<?> target,
@@ -955,24 +981,24 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                 throw new IllegalArgumentException("NULL for primitive");
             }
             return null;
-        case BOOLEAN: return value.asBoolean();
-        case BYTE: return value.asByte();
-        case SHORT: return value.asShort();
-        case INT: return value.asInt();
-        case LONG: return value.asLong();
-        case FLOAT: return value.asFloat();
-        case DOUBLE: return value.asDouble();
+        case BOOLEAN: return requireScalarType(value.asBoolean(), target);
+        case BYTE: return requireScalarType(value.asByte(), target);
+        case SHORT: return requireScalarType(value.asShort(), target);
+        case INT: return requireScalarType(value.asInt(), target);
+        case LONG: return requireScalarType(value.asLong(), target);
+        case FLOAT: return requireScalarType(value.asFloat(), target);
+        case DOUBLE: return requireScalarType(value.asDouble(), target);
         case STRING:
             if (target == char.class || target == Character.class) {
-                String s = value.asString();
-                if (s.length() != 1) {
+                String text = value.asString();
+                if (text.length() != 1) {
                     throw new IllegalArgumentException("Expected one character");
                 }
-                return s.charAt(0);
+                return text.charAt(0);
             }
-            return value.asString();
+            return requireScalarType(value.asString(), target);
         case BYTE_ARRAY:
-            return value.asByteArray();
+            return requireScalarType(value.asByteArray(), target);
         case OBJECT_REF:
             return acquireObjectValue(value, target, leases);
         case ARRAY:
