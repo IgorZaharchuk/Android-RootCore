@@ -176,6 +176,87 @@ public final class RootObject<T> implements AutoCloseable {
         return new RootObject<>(session, result);
     }
 
+    /** Returns the length of a remote Java array. */
+    public int getArrayLength() throws android.os.RemoteException {
+        ensureArray();
+        RootCoreValue result = session.getObjectField(
+                referenceValue(), "$length"
+        );
+        if (result.getKind() != RootCoreValue.Kind.INT) {
+            throw new IllegalStateException("Invalid remote array length");
+        }
+        return result.asInt();
+    }
+
+    /** Reads one array element, decoding object elements as RootObject handles. */
+    @SuppressWarnings("unchecked")
+    public <R> R getArrayElement(
+            int index, Class<R> elementType
+    ) throws android.os.RemoteException {
+        ensureArray();
+        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
+        if (elementType == null) {
+            throw new IllegalArgumentException("Element type is null");
+        }
+        Object decoded = RootCoreTypes.normalizeCharacter(
+                session.decodeApiValue(
+                        session.getObjectField(
+                                referenceValue(), "$index:" + index
+                        ),
+                        elementType
+                ),
+                elementType
+        );
+        if (decoded == null) return null;
+        if (elementType != Object.class
+                && !RootCoreTypes.box(elementType).isInstance(decoded)) {
+            throw new IllegalStateException(
+                    "Array element is not of requested type "
+                            + elementType.getName()
+            );
+        }
+        return (R) decoded;
+    }
+
+    /** Returns an array element as a remote handle when it is an object. */
+    public <R> RootObject<R> getArrayObject(int index)
+            throws android.os.RemoteException {
+        ensureArray();
+        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
+        RootCoreValue result = session.getObjectField(
+                referenceValue(), "$index:" + index
+        );
+        if (result.getKind() == RootCoreValue.Kind.NULL
+                || result.getKind() == RootCoreValue.Kind.VOID) {
+            return null;
+        }
+        if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
+            throw new IllegalStateException(
+                    "Array element is not a remote object"
+            );
+        }
+        return new RootObject<>(session, result);
+    }
+
+    /** Replaces one element in the root-side array. */
+    public void setArrayElement(int index, Object value)
+            throws android.os.RemoteException {
+        ensureArray();
+        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
+        session.setObjectField(
+                referenceValue(), "$index:" + index, value
+        );
+    }
+
+    private void ensureArray() {
+        ensureOpen();
+        if (!typeName.endsWith("[]")) {
+            throw new IllegalStateException(
+                    "Remote object is not an array: " + typeName
+            );
+        }
+    }
+
     public void setField(
             String fieldName, Object value
     ) throws android.os.RemoteException {
