@@ -4,7 +4,7 @@ import com.rootcore.RootCoreRequest;
 import com.rootcore.RootCoreValue;
 
 /**
- * Protocol v1 operation router.
+ * Protocol v3 object-operation router.
  * The server retains ownership of its registry and object lifecycle.
  */
 final class RootCoreDispatcher {
