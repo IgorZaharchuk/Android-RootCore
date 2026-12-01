@@ -16,6 +16,8 @@ import android.os.RemoteException;
 import com.rootcore.ipc.IRootCoreManager;
 import com.rootcore.ipc.IRootCoreClient;
 import com.rootcore.internal.RootCoreCodec;
+import com.rootcore.internal.RootCoreRequest;
+import com.rootcore.internal.RootCoreResponse;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -562,7 +564,7 @@ public final class RootCoreSession implements AutoCloseable {
         return response;
     }
 
-    public RootCoreResponse execute(RootCoreRequest request)
+    RootCoreResponse execute(RootCoreRequest request)
             throws RemoteException {
         if (request == null) throw new IllegalArgumentException("Request is null");
         Bundle encoded = RootCoreCodec.encodeRequest(request);
@@ -713,6 +715,37 @@ public final class RootCoreSession implements AutoCloseable {
         executeApiOperation("SET_FIELD", args);
     }
 
+    RootCoreValue getArrayElements(RootCoreValue object, int startIndex, int count)
+            throws RemoteException {
+        if (startIndex < 0 || count < 0) {
+            throw new IndexOutOfBoundsException("Negative array range");
+        }
+        if (count > 1024) {
+            throw new IllegalArgumentException("Array batch exceeds 1024 elements");
+        }
+        Map<String, RootCoreValue> args = new LinkedHashMap<>();
+        args.put("object", object);
+        args.put("startIndex", RootCoreValue.of(startIndex));
+        args.put("count", RootCoreValue.of(count));
+        return executeApiOperation("GET_ARRAY_ELEMENTS", args);
+    }
+
+    void setArrayElements(RootCoreValue object, int startIndex, List<?> values)
+            throws RemoteException {
+        if (startIndex < 0) throw new IndexOutOfBoundsException("Negative array index");
+        if (values == null) throw new IllegalArgumentException("Array values are null");
+        if (values.size() > 1024) {
+            throw new IllegalArgumentException("Array batch exceeds 1024 elements");
+        }
+        List<RootCoreValue> encoded = new ArrayList<>(values.size());
+        for (Object value : values) encoded.add(RootCoreArguments.encode(value, sessionId));
+        Map<String, RootCoreValue> args = new LinkedHashMap<>();
+        args.put("object", object);
+        args.put("startIndex", RootCoreValue.of(startIndex));
+        args.put("values", RootCoreValue.array(encoded));
+        executeApiOperation("SET_ARRAY_ELEMENTS", args);
+    }
+
     void releaseObject(RootCoreValue object) throws RemoteException {
         Map<String, RootCoreValue> args = new LinkedHashMap<>();
         args.put("object", object);
@@ -772,7 +805,7 @@ public final class RootCoreSession implements AutoCloseable {
         Class<?> target = expectedType == null ? Object.class : expectedType;
         if (value == null) {
             if (target.isPrimitive()) {
-                throw new IllegalStateException(
+                throw new ClassCastException(
                         "Missing result cannot be decoded as " + target.getName()
                 );
             }
@@ -782,14 +815,14 @@ public final class RootCoreSession implements AutoCloseable {
         switch (value.getKind()) {
             case NULL:
                 if (target.isPrimitive()) {
-                    throw new IllegalStateException(
+                    throw new ClassCastException(
                             "NULL result cannot be decoded as " + target.getName()
                     );
                 }
                 return null;
             case VOID:
                 if (target == void.class || target == Void.class) return null;
-                throw new IllegalStateException(
+                throw new ClassCastException(
                         "VOID result requires void.class or Void.class"
                 );
             case BOOLEAN: return value.asBoolean();

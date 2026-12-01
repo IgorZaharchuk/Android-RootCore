@@ -1,10 +1,9 @@
 package com.rootcore.internal;
 
-import com.rootcore.RootCoreRequest;
 import com.rootcore.RootCoreValue;
 
 /**
- * Protocol v4 object-operation router.
+ * Protocol v5 object-operation router.
  * The server retains ownership of its registry and object lifecycle.
  */
 final class RootCoreDispatcher {
@@ -27,6 +26,10 @@ final class RootCoreDispatcher {
                 return server.typedGetField(args);
             case "SET_FIELD":
                 return server.typedSetField(args);
+            case "GET_ARRAY_ELEMENTS":
+                return server.typedGetArrayElements(args);
+            case "SET_ARRAY_ELEMENTS":
+                return server.typedSetArrayElements(args);
             case "GET_STATIC_FIELD":
                 return server.typedGetStaticField(args);
             case "SET_STATIC_FIELD":

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Immutable typed value used by RootCore Protocol v4. */
+/** Immutable typed value used by RootCore Protocol v5. */
 public final class RootCoreValue {
     public enum Kind {
         NULL(0), VOID(1), BOOLEAN(2), BYTE(3), SHORT(4), INT(5),

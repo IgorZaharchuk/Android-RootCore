@@ -1,5 +1,7 @@
 package com.rootcore;
 
+import com.rootcore.internal.RootCoreResponse;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,7 +13,7 @@ public final class RootCoreException extends RuntimeException {
     private final String operation;
     private final Map<String, RootCoreValue> details;
 
-    public RootCoreException(RootCoreResponse.Error error) {
+    RootCoreException(RootCoreResponse.Error error) {
         super(error == null ? "Unknown RootCore error" : error.getMessage());
         if (error == null) {
             throw new IllegalArgumentException("Error is null");

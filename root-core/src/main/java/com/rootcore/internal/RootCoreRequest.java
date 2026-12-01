@@ -1,4 +1,6 @@
-package com.rootcore;
+package com.rootcore.internal;
+
+import com.rootcore.RootCoreValue;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -7,7 +9,7 @@ import java.util.Objects;
 
 /** A versioned RootCore protocol request. */
 public final class RootCoreRequest {
-    public static final int PROTOCOL_VERSION = 4;
+    public static final int PROTOCOL_VERSION = 5;
 
     private final int protocolVersion;
     private final String requestId;

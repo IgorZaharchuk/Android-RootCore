@@ -6,7 +6,7 @@ plugins {
     id("com.android.library")
 }
 
-version = "0.12.0"
+version = "0.13.0"
 
 android {
     namespace = "com.rootcore"

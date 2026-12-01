@@ -3,8 +3,6 @@ package com.rootcore.internal;
 import android.os.Bundle;
 import android.os.Parcel;
 
-import com.rootcore.RootCoreRequest;
-import com.rootcore.RootCoreResponse;
 import com.rootcore.RootCoreValue;
 
 import java.util.ArrayList;
@@ -12,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bundle-based wire codec for RootCore Protocol v4. */
+/** Bundle-based wire codec for RootCore Protocol v5. */
 public final class RootCoreCodec {
     public static final int PROTOCOL_VERSION = RootCoreRequest.PROTOCOL_VERSION;
 

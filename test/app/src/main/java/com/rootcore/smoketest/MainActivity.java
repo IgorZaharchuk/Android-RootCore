@@ -20,8 +20,8 @@ import com.rootcore.RootCallback;
 import com.rootcore.RootCallbackRef;
 import com.rootcore.RootCoreException;
 import com.rootcore.RootCorePolicy;
-import com.rootcore.RootCoreRequest;
-import com.rootcore.RootCoreResponse;
+import com.rootcore.internal.RootCoreRequest;
+import com.rootcore.internal.RootCoreResponse;
 import com.rootcore.RootCoreValue;
 import com.rootcore.RootCoreSession;
 import com.rootcore.RootClass;
@@ -837,6 +837,30 @@ public final class MainActivity extends Activity {
                     array.setArrayElement(1, "changed");
                     check("array mutation affects root object",
                             "changed".equals(array.getArrayElement(1, String.class)));
+                    check("batch array read",
+                            array.getArrayElements(0, 3, String.class)
+                                    .equals(Arrays.asList("a", "changed", "c")));
+                    array.setArrayElements(1, Arrays.asList("batch-1", "batch-2"));
+                    check("batch array write",
+                            array.getArrayElements(0, 3, String.class)
+                                    .equals(Arrays.asList("a", "batch-1", "batch-2")));
+                    try {
+                        array.setArrayElements(0, Arrays.asList("must-not-write", 42));
+                        throw new AssertionError("Invalid batch write was accepted");
+                    } catch (RootCoreException expected) {
+                        check("batch write rejects incompatible element type",
+                                "INVALID_ARGUMENT".equals(expected.getCode()));
+                    }
+                    check("batch write validates before mutation",
+                            array.getArrayElements(0, 3, String.class)
+                                    .equals(Arrays.asList("a", "batch-1", "batch-2")));
+                    try {
+                        array.getArrayElements(2, 2, String.class);
+                        throw new AssertionError("Out-of-bounds batch read was accepted");
+                    } catch (RootCoreException expected) {
+                        check("batch range bounds are INVALID_ARGUMENT",
+                                "INVALID_ARGUMENT".equals(expected.getCode()));
+                    }
                 } finally {
                     array.close();
                 }
@@ -852,6 +876,10 @@ public final class MainActivity extends Activity {
                     primitiveArray.setArrayElement(1, 16);
                     check("primitive array mutation", primitiveArray.getArrayElement(
                             1, int.class) == 16);
+                    primitiveArray.setArrayElements(0, Arrays.asList(2, 4, 6));
+                    check("primitive batch array write",
+                            primitiveArray.getArrayElements(0, 3, int.class)
+                                    .equals(Arrays.asList(2, 4, 6)));
                 } finally {
                     primitiveArray.close();
                 }
@@ -866,27 +894,33 @@ public final class MainActivity extends Activity {
                         "createChild",
                         RootCoreArguments.builder()
                                 .add(String.class, "replacement").build());
+                RootObject<SmokeFixture.Child> firstChild = null;
+                RootObject<SmokeFixture.Child> replacedChild = null;
+                List<Object> batchChildren = new ArrayList<>();
                 try {
-                    RootObject<SmokeFixture.Child> firstChild =
-                            childArray.getArrayObject(0);
-                    try {
-                        check("object array element handle", "first".equals(
-                                firstChild.invoke("getName", String.class,
-                                        RootCoreArguments.empty())));
-                    } finally {
-                        firstChild.close();
-                    }
+                    firstChild = childArray.getArrayObject(0);
+                    check("object array element handle", "first".equals(
+                            firstChild.invoke("getName", String.class,
+                                    RootCoreArguments.empty())));
+
                     childArray.setArrayElement(1, replacement);
-                    RootObject<SmokeFixture.Child> replacedChild =
-                            childArray.getArrayObject(1);
-                    try {
-                        check("object array accepts remote references", "replacement".equals(
-                                replacedChild.invoke("getName", String.class,
-                                        RootCoreArguments.empty())));
-                    } finally {
-                        replacedChild.close();
-                    }
+                    replacedChild = childArray.getArrayObject(1);
+                    check("object array accepts remote references", "replacement".equals(
+                            replacedChild.invoke("getName", String.class,
+                                    RootCoreArguments.empty())));
+
+                    batchChildren = childArray.getArrayElements(0, 2, Object.class);
+                    check("batch object array read returns remote handles",
+                            batchChildren.size() == 2
+                                    && batchChildren.get(0) instanceof RootObject);
                 } finally {
+                    for (Object childHandle : batchChildren) {
+                        if (childHandle instanceof RootObject) {
+                            ((RootObject<?>) childHandle).close();
+                        }
+                    }
+                    if (replacedChild != null) replacedChild.close();
+                    if (firstChild != null) firstChild.close();
                     replacement.close();
                     childArray.close();
                 }
@@ -1403,7 +1437,7 @@ public final class MainActivity extends Activity {
                 operation,
                 arguments
         );
-        return target.execute(request);
+        return com.rootcore.SmokeTestProtocol.execute(target, request);
     }
 
     private Map<String, RootCoreValue> rawInvokeArguments(

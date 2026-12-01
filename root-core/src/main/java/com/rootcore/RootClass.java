@@ -1,5 +1,6 @@
 package com.rootcore;
 
+
 /**
  * Client-side handle for static members of a client application class
  * loaded in the RootCore process.
@@ -54,14 +55,10 @@ public final class RootClass<T> {
         if (value == null) return null;
         if (fieldType == Object.class) return (R) value;
         if (!RootCoreTypes.box(fieldType).isInstance(value)) {
-            throw new RootCoreException(new RootCoreResponse.Error(
-                    "TYPE_MISMATCH",
-                    IllegalStateException.class.getName(),
+            throw new ClassCastException(
                     "Static field value is " + value.getClass().getName()
-                            + ", not " + fieldType.getName(),
-                    "GET_STATIC_FIELD",
-                    null
-            ));
+                            + ", not " + fieldType.getName()
+            );
         }
         return (R) value;
     }
@@ -79,7 +76,7 @@ public final class RootClass<T> {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Static field is not a remote object: " + fieldName
             );
         }
@@ -121,14 +118,10 @@ public final class RootClass<T> {
         if (returnType == Object.class) return (R) decoded;
 
         if (!RootCoreTypes.box(returnType).isInstance(decoded)) {
-            throw new RootCoreException(new RootCoreResponse.Error(
-                    "TYPE_MISMATCH",
-                    IllegalStateException.class.getName(),
+            throw new ClassCastException(
                     "Remote result is " + decoded.getClass().getName()
-                            + ", not " + returnType.getName(),
-                    "INVOKE_STATIC_METHOD",
-                    null
-            ));
+                            + ", not " + returnType.getName()
+            );
         }
         return (R) decoded;
     }
@@ -152,7 +145,7 @@ public final class RootClass<T> {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Static method did not return a remote object: "
                             + methodName
             );

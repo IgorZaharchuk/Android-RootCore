@@ -1,5 +1,6 @@
 package com.rootcore;
 
+
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -94,14 +95,10 @@ public final class RootObject<T> implements AutoCloseable {
         if (decoded == null) return null;
         if (returnType == Object.class) return (R) decoded;
         if (!RootCoreTypes.box(returnType).isInstance(decoded)) {
-            throw new RootCoreException(new RootCoreResponse.Error(
-                    "TYPE_MISMATCH",
-                    IllegalStateException.class.getName(),
+            throw new ClassCastException(
                     "Remote result is " + decoded.getClass().getName()
-                            + ", not " + returnType.getName(),
-                    "INVOKE_METHOD",
-                    null
-            ));
+                            + ", not " + returnType.getName()
+            );
         }
         return (R) decoded;
     }
@@ -123,7 +120,7 @@ public final class RootObject<T> implements AutoCloseable {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Method did not return a remote object: " + methodName
             );
         }
@@ -149,7 +146,7 @@ public final class RootObject<T> implements AutoCloseable {
         if (decoded == null) return null;
         if (fieldType == Object.class) return (R) decoded;
         if (!RootCoreTypes.box(fieldType).isInstance(decoded)) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Field value is not of requested type " + fieldType.getName()
             );
         }
@@ -169,7 +166,7 @@ public final class RootObject<T> implements AutoCloseable {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Field is not a remote object: " + fieldName
             );
         }
@@ -202,7 +199,7 @@ public final class RootObject<T> implements AutoCloseable {
         if (decoded == null) return null;
         if (elementType != Object.class
                 && !RootCoreTypes.box(elementType).isInstance(decoded)) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Array element is not of requested type "
                             + elementType.getName()
             );
@@ -219,7 +216,7 @@ public final class RootObject<T> implements AutoCloseable {
             return null;
         }
         if (result.getKind() != RootCoreValue.Kind.OBJECT_REF) {
-            throw new IllegalStateException(
+            throw new ClassCastException(
                     "Array element is not a remote object"
             );
         }
@@ -231,6 +228,46 @@ public final class RootObject<T> implements AutoCloseable {
             throws android.os.RemoteException {
         ensureArray();
         session.setArrayElement(referenceValue(), index, value);
+    }
+
+    /**
+     * Reads a bounded range in one Binder request. Scalar elements are decoded
+     * as Java values; object elements are returned as RootObject handles when
+     * elementType is Object.class.
+     */
+    @SuppressWarnings("unchecked")
+    public <R> java.util.List<R> getArrayElements(
+            int startIndex, int count, Class<R> elementType
+    ) throws android.os.RemoteException {
+        ensureArray();
+        if (startIndex < 0 || count < 0) throw new IndexOutOfBoundsException("Negative array range");
+        if (elementType == null) throw new IllegalArgumentException("Element type is null");
+        if (count > 1024) throw new IllegalArgumentException("Array batch exceeds 1024 elements");
+        RootCoreValue result = session.getArrayElements(referenceValue(), startIndex, count);
+        if (result.getKind() != RootCoreValue.Kind.ARRAY) {
+            throw new IllegalStateException("Invalid remote array range result");
+        }
+        java.util.List<R> values = new java.util.ArrayList<>(count);
+        for (RootCoreValue item : result.asSequence()) {
+            Object decoded = session.decodeApiValue(item, elementType);
+            if (decoded != null && elementType != Object.class
+                    && !RootCoreTypes.box(elementType).isInstance(decoded)) {
+                throw new ClassCastException("Array element is not of requested type "
+                        + elementType.getName());
+            }
+            values.add((R) decoded);
+        }
+        return java.util.Collections.unmodifiableList(values);
+    }
+
+    /** Writes a bounded range in one Binder request. */
+    public void setArrayElements(int startIndex, java.util.List<?> values)
+            throws android.os.RemoteException {
+        ensureArray();
+        if (startIndex < 0) throw new IndexOutOfBoundsException("Negative array index");
+        if (values == null) throw new IllegalArgumentException("Array values are null");
+        if (values.size() > 1024) throw new IllegalArgumentException("Array batch exceeds 1024 elements");
+        session.setArrayElements(referenceValue(), startIndex, values);
     }
 
     private void ensureArray() {
