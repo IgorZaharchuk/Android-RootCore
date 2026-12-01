@@ -1550,15 +1550,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             endInvocation();
         }
 
-        Object invoke(Method method, Object[] arguments) throws Throwable {
-            beginInvocation();
-            try {
-                return method.invoke(instance, arguments);
-            } finally {
-                endInvocation();
-            }
-        }
-
         private synchronized void beginInvocation() {
             if (closing) {
                 throw new IllegalStateException(
