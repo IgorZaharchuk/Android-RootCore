@@ -19,7 +19,6 @@ import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.LinkedHashMap;
@@ -1046,37 +1045,6 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             throw new IllegalArgumentException("Unsupported value kind");
     }
 }
-
-    private static final class ValueEncodingContext {
-        private int totalValues;
-        private final IdentityHashMap<Object, Boolean> active =
-                new IdentityHashMap<>();
-
-        void visit(int depth) {
-            if (depth > RootCoreCodec.MAX_DEPTH) {
-                throw new ResourceLimitException(
-                        "Maximum result nesting depth exceeded"
-                );
-            }
-            if (++totalValues > RootCoreCodec.MAX_TOTAL_VALUES) {
-                throw new ResourceLimitException(
-                        "Maximum total result value count exceeded"
-                );
-            }
-        }
-
-        void enter(Object container) {
-            if (active.put(container, Boolean.TRUE) != null) {
-                throw new ResourceLimitException(
-                        "Cyclic result collection is not supported"
-                );
-            }
-        }
-
-        void leave(Object container) {
-            active.remove(container);
-        }
-    }
 
     private com.rootcore.RootCoreValue toRootValue(
             Object value, Class<?> declaredType
