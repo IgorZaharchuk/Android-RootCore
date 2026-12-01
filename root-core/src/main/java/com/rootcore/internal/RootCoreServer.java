@@ -327,9 +327,17 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         if (error instanceof NoSuchFieldException) return "FIELD_NOT_FOUND";
         if (error instanceof NoSuchMethodException) return "METHOD_NOT_FOUND";
         if (error instanceof ClassNotFoundException) return "INVALID_ARGUMENT";
-        if (error instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
+        if (error instanceof IllegalArgumentException
+                || error instanceof IndexOutOfBoundsException
+                || error instanceof NegativeArraySizeException) {
+            return "INVALID_ARGUMENT";
+        }
+        if (error instanceof ArrayStoreException
+                || error instanceof ClassCastException
+                || error instanceof UnsupportedOperationException) {
+            return "TYPE_MISMATCH";
+        }
         if (error instanceof IllegalStateException) return "EXECUTION_FAILED";
-        if (error instanceof UnsupportedOperationException) return "TYPE_MISMATCH";
         return "EXECUTION_FAILED";
     }
 
@@ -462,6 +470,14 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         try {
             String className = stringArg(args, "className");
             Class<?> type = loadClientType(className);
+            int modifiers = type.getModifiers();
+            if (type.isPrimitive() || type.isArray() || type.isInterface()
+                    || type.isEnum()
+                    || java.lang.reflect.Modifier.isAbstract(modifiers)) {
+                throw new IllegalArgumentException(
+                        "CREATE_OBJECT requires a concrete, non-array class"
+                );
+            }
             requireClientClassOrigin(type);
             Class<?>[] parameterTypes = typeArray(args.get("parameterTypes"));
             Object[] values = objectArray(args.get("arguments"), parameterTypes, leases);
