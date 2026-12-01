@@ -97,9 +97,7 @@ public final class RootObject<T> implements AutoCloseable {
         if (!RootCoreTypes.box(returnType).isInstance(decoded)) {
             throw new ClassCastException(
                     "Remote result is " + decoded.getClass().getName()
-                            + ", not " + returnType.getName() +
-                    "INVOKE_METHOD" +
-                    null
+                            + ", not " + returnType.getName()
             );
         }
         return (R) decoded;
