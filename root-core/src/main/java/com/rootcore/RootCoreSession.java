@@ -836,6 +836,7 @@ public final class RootCoreSession implements AutoCloseable {
                     }
                 }
             } catch (InterruptedException error) {
+                rootProcess.destroyForcibly();
                 Thread.currentThread().interrupt();
             }
         }, "RootCoreProcessReaper-" + sessionId.substring(0, 8));
@@ -878,7 +879,12 @@ public final class RootCoreSession implements AutoCloseable {
         try {
             if (!process.waitFor(1, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                process.waitFor(1, TimeUnit.SECONDS);
+                if (!process.waitFor(1, TimeUnit.SECONDS)) {
+                    android.util.Log.e(
+                            "RootCore",
+                            "Root process survived forced termination after open failure"
+                    );
+                }
             }
         } catch (InterruptedException error) {
             process.destroyForcibly();
