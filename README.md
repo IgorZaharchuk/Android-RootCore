@@ -51,11 +51,11 @@ In particular:
 
 | Capability | Consequence |
 |---|---|
-| `CREATE_OBJECT` | Execute a client class constructor as UID 0 |
-| `INVOKE_METHOD` | Execute a client instance method as UID 0 |
-| `INVOKE_STATIC_METHOD` | Execute a client static method as UID 0 |
-| `GET_*` / `SET_*` | Read or modify permitted fields; class initialization may run |
-| `RELEASE_OBJECT` | Release a remote reference; `AutoCloseable.close()` may run |
+| `CREATE` | Execute a client class constructor as UID 0 |
+| `INVOKE` | Execute client instance and static methods as UID 0 |
+| `READ` | Read instance and static fields; class initialization may run |
+| `WRITE` | Modify instance and static fields |
+| Handle release | Always permitted for references owned by the current session; `AutoCloseable.close()` may run |
 
 Classes supplied by the client are loaded through the client application's
 ClassLoader. Their code must be trusted by the application developer.
@@ -73,13 +73,14 @@ The default policy grants no operations:
 Build a policy with only the required capabilities:
 
     RootCorePolicy policy = RootCorePolicy.builder()
-        .allowCreateObject()
-        .allowInvokeMethod()
-        .allowReleaseObject()
+        .allowCreate()
+        .allowInvoke()
         .build();
 
-Instance methods, static methods, instance fields and static fields have
-separate permissions. Grant only the operations the application needs.
+The policy has four compact capabilities: `CREATE`, `INVOKE`, `READ`
+and `WRITE`. Instance and static members share the corresponding capability.
+Releasing a session-owned object handle is always permitted so resources can
+be cleaned up even when no other capability is granted.
 
 ## Opening a session
 
@@ -155,9 +156,9 @@ allowed to finish before `AutoCloseable.close()` is called.
 Use `RootClass<T>` for static member access:
 
     RootCorePolicy policy = RootCorePolicy.builder()
-        .allowInvokeStaticMethod()
-        .allowGetStaticField()
-        .allowSetStaticField()
+        .allowInvoke()
+        .allowRead()
+        .allowWrite()
         .build();
 
     RootCoreSession session =
@@ -179,9 +180,8 @@ Use `RootClass<T>` for static member access:
         session.close();
     }
 
-Static operations require their own policy grants. An instance-method grant
-does not authorize static method invocation, and instance field permissions
-do not authorize static field access.
+Static and instance operations use the same capability grants. The policy
+does not need separate flags for static methods or static fields.
 
 ## Typed arguments and values
 
@@ -253,7 +253,7 @@ not require a permanent daemon or background watcher.
 RootCore includes:
 
 - Deny-all policy by default.
-- Per-operation authorization.
+- Capability-based authorization for create, invoke, read and write.
 - Typed request and response values.
 - Constrained reflection and class-loader origin checks.
 - Binder client authentication using a reverse callback.
