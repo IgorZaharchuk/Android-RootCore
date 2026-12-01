@@ -342,10 +342,6 @@ public final class RootCoreCodec {
         return expected.cast(value);
     }
 
-    private static void requireKey(Bundle bundle, String key) {
-        if (!bundle.containsKey(key)) throw new IllegalArgumentException("Missing value: " + key);
-    }
-
     private static Bundle checkedBundle(Bundle input, int maxBytes) {
         if (input == null) throw new IllegalArgumentException("Bundle is null");
         Bundle copy = safe(input);
