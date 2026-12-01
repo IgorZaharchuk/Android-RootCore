@@ -1192,7 +1192,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         // The proxy is owned by the root-side object receiving it. Do not keep
         // a session-wide cache: released callback references must not consume
         // server-side slots for the rest of the session.
-        return argument -> {
+        RootCallback proxy = argument -> {
             if (argument == null) {
                 throw new IllegalArgumentException("Callback argument is null");
             }
@@ -1218,6 +1218,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             RootCoreSessionValueValidator.validate(result);
             return result;
         };
+        return proxy;
     }
 
     private Object acquireObjectValue(
