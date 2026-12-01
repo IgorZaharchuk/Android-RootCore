@@ -845,6 +845,16 @@ public final class MainActivity extends Activity {
                             array.getArrayElements(0, 3, String.class)
                                     .equals(Arrays.asList("a", "batch-1", "batch-2")));
                     try {
+                        array.setArrayElements(0, Arrays.asList("must-not-write", 42));
+                        throw new AssertionError("Invalid batch write was accepted");
+                    } catch (RootCoreException expected) {
+                        check("batch write rejects incompatible element type",
+                                "INVALID_ARGUMENT".equals(expected.getCode()));
+                    }
+                    check("batch write validates before mutation",
+                            array.getArrayElements(0, 3, String.class)
+                                    .equals(Arrays.asList("a", "batch-1", "batch-2")));
+                    try {
                         array.getArrayElements(2, 2, String.class);
                         throw new AssertionError("Out-of-bounds batch read was accepted");
                     } catch (RootCoreException expected) {
@@ -903,6 +913,14 @@ public final class MainActivity extends Activity {
                                         RootCoreArguments.empty())));
                     } finally {
                         replacedChild.close();
+                    }
+                    List<Object> batchChildren =
+                            childArray.getArrayElements(0, 2, Object.class);
+                    check("batch object array read returns remote handles",
+                            batchChildren.size() == 2
+                                    && batchChildren.get(0) instanceof RootObject);
+                    for (Object childHandle : batchChildren) {
+                        ((RootObject<?>) childHandle).close();
                     }
                 } finally {
                     replacement.close();
