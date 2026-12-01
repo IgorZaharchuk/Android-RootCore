@@ -102,6 +102,11 @@ public final class RootCoreSession implements AutoCloseable {
         if (policy == null) {
             throw new IllegalArgumentException("RootCore policy is null");
         }
+        if (timeoutMs < 1L) {
+            throw new IllegalArgumentException("Timeout must be positive");
+        }
+        long startedAtNanos = System.nanoTime();
+        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs);
         String encodedPolicy = policy.encode();
         File jar = installBootstrapAsset(context);
 
@@ -293,13 +298,24 @@ public final class RootCoreSession implements AutoCloseable {
                     shellQuote(configFile.getAbsolutePath()) +
                     " >/dev/null 2>&1";
 
+            long remainingNanos =
+                    timeoutNanos - (System.nanoTime() - startedAtNanos);
+            if (remainingNanos <= 0L) {
+                throw new TimeoutException(
+                        "Timed out preparing Root Core bootstrap process"
+                );
+            }
+
             process = new ProcessBuilder("su", "-c", command)
                     .redirectErrorStream(true)
                     .redirectOutput(new File("/dev/null"))
                     .start();
             process.getOutputStream().close();
 
-            boolean arrived = connected.await(timeoutMs, TimeUnit.MILLISECONDS);
+            remainingNanos =
+                    timeoutNanos - (System.nanoTime() - startedAtNanos);
+            boolean arrived = remainingNanos > 0L
+                    && connected.await(remainingNanos, TimeUnit.NANOSECONDS);
 
             if (!arrived) {
                 Throwable cause = connectionError.get();
