@@ -28,6 +28,12 @@ public final class RootServerMain {
             String packageName = args[0];
             int clientUid = Integer.parseInt(args[1]);
             int userId = Integer.parseInt(args[2]);
+            if (packageName.trim().isEmpty() || clientUid < 0 || userId < 0
+                    || userId != clientUid / 100_000) {
+                throw new IllegalArgumentException(
+                        "Invalid client package, UID or Android user"
+                );
+            }
 
             String[] config = readSessionConfig(args[3]);
             String sessionId = config[0];
