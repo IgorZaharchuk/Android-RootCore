@@ -169,14 +169,10 @@ public final class MainActivity extends Activity {
 
     private void runAll() throws Exception {
         RootCorePolicy fullPolicy = RootCorePolicy.builder()
-                .allowCreateObject()
-                .allowInvokeMethod()
-                .allowInvokeStaticMethod()
-                .allowReleaseObject()
-                .allowGetField()
-                .allowSetField()
-                .allowGetStaticField()
-                .allowSetStaticField()
+                .allowCreate()
+                .allowInvoke()
+                .allowRead()
+                .allowWrite()
                 .build();
 
         RootCoreSession opened = RootCore.open(
@@ -299,7 +295,7 @@ public final class MainActivity extends Activity {
 
         run("Policy blocks ungranted method invocation", () -> {
             RootCorePolicy restricted = RootCorePolicy.builder()
-                    .allowCreateObject()
+                    .allowCreate()
                     .build();
             RootCoreSession limited = RootCore.open(
                     getApplicationContext(), restricted, 30_000L
@@ -322,11 +318,10 @@ public final class MainActivity extends Activity {
             }
         });
 
-        run("Instance invocation cannot bypass static-method policy", () -> {
+        run("Invoke capability applies to instance and static methods", () -> {
             RootCorePolicy restricted = RootCorePolicy.builder()
-                    .allowCreateObject()
-                    .allowInvokeMethod()
-                    .allowReleaseObject()
+                    .allowCreate()
+                    .allowInvoke()
                     .build();
             RootCoreSession limited = RootCore.open(
                     getApplicationContext(), restricted, 30_000L
@@ -334,15 +329,16 @@ public final class MainActivity extends Activity {
             try {
                 RootObject<SmokeFixture> instance =
                         limited.createObject(SmokeFixture.class);
-                expectRootCoreFailure(
-                        () -> instance.invoke(
-                                "staticAdd", Integer.class,
+                RootClass<SmokeFixture> type =
+                        limited.getClass(SmokeFixture.class);
+                check("static method uses shared INVOKE capability",
+                        type.invokeStatic(
+                                "staticAdd",
+                                Integer.class,
                                 RootCoreArguments.builder()
                                         .add(int.class, 20)
                                         .add(int.class, 22).build()
-                        ),
-                        "INVOKE_METHOD"
-                );
+                        ) == 42);
                 instance.close();
             } finally {
                 limited.close();
@@ -479,63 +475,42 @@ public final class MainActivity extends Activity {
                         "INVOKE_METHOD");
             });
 
-            run("Static member operations require separate policy grants", () -> {
+            run("Read and write capabilities apply to instance and static fields", () -> {
                 RootCorePolicy restricted = RootCorePolicy.builder()
-                        .allowCreateObject()
-                        .allowInvokeMethod()
-                        .allowReleaseObject()
-                        .allowGetField()
-                        .allowSetField()
+                        .allowCreate()
+                        .allowRead()
+                        .allowWrite()
                         .build();
 
                 RootCoreSession target = RootCore.open(
                         getApplicationContext(), restricted, 30_000L);
 
-                final RootObject<SmokeFixture> staticPolicyObject =
+                RootObject<SmokeFixture> fieldObject =
                         target.createObject(SmokeFixture.class);
 
                 try {
                     RootClass<SmokeFixture> type =
                             target.getClass(SmokeFixture.class);
 
+                    type.setStaticField("staticCounter", 99);
+                    check("static field write uses shared WRITE capability",
+                            type.getStaticField("staticCounter", Integer.class) == 99);
+
+                    fieldObject.setField("counter", 77);
+                    check("instance field write uses shared WRITE capability",
+                            fieldObject.getField("counter", Integer.class) == 77);
+
                     expectRootCoreFailure(
-                            () -> type.invokeStatic(
-                                    "staticAdd",
-                                    Integer.class,
+                            () -> fieldObject.invoke(
+                                    "sum", Integer.class,
                                     RootCoreArguments.builder()
                                             .add(int.class, 1)
-                                            .add(int.class, 2)
-                                            .build()),
-                            "PERMISSION_DENIED",
-                            "INVOKE_STATIC_METHOD");
-
-                    expectRootCoreFailure(
-                            () -> type.getStaticField(
-                                    "staticCounter", Integer.class),
-                            "PERMISSION_DENIED",
-                            "GET_STATIC_FIELD");
-
-                    expectRootCoreFailure(
-                            () -> type.setStaticField("staticCounter", 99),
-                            "PERMISSION_DENIED",
-                            "SET_STATIC_FIELD");
-
-                    expectRootCoreFailure(
-                            () -> staticPolicyObject.getField(
-                                    "staticCounter", Integer.class),
-                            "INVALID_ARGUMENT",
-                            "GET_FIELD");
-
-                    expectRootCoreFailure(
-                            () -> staticPolicyObject.setField("staticCounter", 99),
-                            "INVALID_ARGUMENT",
-                            "SET_FIELD");
+                                            .add(int.class, 2).build()),
+                            "INVOKE_METHOD");
                 } finally {
-                    if (staticPolicyObject != null) {
-                        staticPolicyObject.close();
-                    }
+                    fieldObject.close();
                     target.close();
-                    check("Restricted static-policy session terminates",
+                    check("Capability policy session terminates",
                             target.awaitTermination(25_000L));
                 }
             });
