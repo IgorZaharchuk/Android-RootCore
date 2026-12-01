@@ -24,6 +24,22 @@ import static org.junit.Assert.*;
 public final class RootCoreCodecTest {
 
     @Test
+    public void objectReferencesRequireNonEmptyIdentifiers() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreValue.objectRef("", "session", "java.lang.String")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreValue.objectRef("object", "", "java.lang.String")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RootCoreValue.objectRef("object", "session", "")
+        );
+    }
+
+    @Test
     public void protocolV3ValueKindCodesAreContiguousAndRejectRemovedCodes() {
         assertEquals(14, RootCoreValue.Kind.OBJECT_REF.getCode());
         assertEquals(15, RootCoreValue.Kind.SET.getCode());
