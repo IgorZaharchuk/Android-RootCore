@@ -1034,8 +1034,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
                     "LIST cannot be converted to " + target
             );
         }
-        case MAP:
-        case STRUCT: {
+        case MAP: {
             if (target != Object.class
                     && !target.isAssignableFrom(LinkedHashMap.class)) {
                 throw new UnsupportedOperationException(
