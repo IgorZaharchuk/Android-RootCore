@@ -1,6 +1,6 @@
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
-import java.util.zip.ZipEntry
 
 plugins {
     id("com.android.library")
@@ -30,8 +30,6 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
-
-
 
 val generatedRootCoreAssets =
     layout.buildDirectory.dir("generated/rootcore/assets")
@@ -88,7 +86,6 @@ val extractRootCoreBootstrapDex = tasks.register("extractRootCoreBootstrapDex") 
 tasks.named("preBuild").configure {
     dependsOn(extractRootCoreBootstrapDex)
 }
-
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
