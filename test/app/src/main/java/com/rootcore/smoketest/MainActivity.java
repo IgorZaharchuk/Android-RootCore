@@ -464,6 +464,30 @@ public final class MainActivity extends Activity {
                 }
             });
 
+            run("Callback references recover after more than 256 releases", () -> {
+                for (int i = 0; i < 300; i++) {
+                    final int offset = i;
+                    RootCallbackRef callback = opened.registerCallback(value ->
+                            RootCoreValue.of(value.asInt() + offset));
+                    try {
+                        int result = tested.invoke(
+                                "invokeCallback", Integer.class,
+                                RootCoreArguments.builder()
+                                        .add(RootCallback.class, callback).build()
+                        );
+                        if (result != 42 + i) {
+                            throw new AssertionError(
+                                    "Callback churn returned " + result
+                                            + " at iteration " + i
+                            );
+                        }
+                    } finally {
+                        callback.close();
+                    }
+                }
+                check("300 callback references invoked and released in one session", true);
+            });
+
             run("Callback exceptions return through the root invocation", () -> {
                 RootCallbackRef callback = opened.registerCallback(value -> {
                     throw new IllegalArgumentException("expected callback failure");
