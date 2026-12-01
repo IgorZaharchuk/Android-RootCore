@@ -3,8 +3,6 @@ package com.rootcore.internal;
 import android.os.Bundle;
 import android.os.Parcel;
 
-import com.rootcore.RootCoreRequest;
-import com.rootcore.RootCoreResponse;
 import com.rootcore.RootCoreValue;
 
 import java.util.ArrayList;
