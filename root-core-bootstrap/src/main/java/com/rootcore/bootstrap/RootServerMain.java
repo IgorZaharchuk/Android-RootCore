@@ -12,6 +12,9 @@ import java.lang.reflect.Method;
 
 public final class RootServerMain {
 
+    // Keep the Binder stub strongly reachable for the lifetime of this process.
+    private static volatile Object server;
+
     private RootServerMain() {}
 
     public static void main(String[] args) {
@@ -54,7 +57,7 @@ public final class RootServerMain {
                     "com.rootcore.internal.RootCoreServer"
             );
 
-            Object server = serverClass
+            server = serverClass
                     .getConstructor(
                             Context.class,
                             int.class,
