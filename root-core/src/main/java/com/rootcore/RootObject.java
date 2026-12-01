@@ -233,6 +233,46 @@ public final class RootObject<T> implements AutoCloseable {
         session.setArrayElement(referenceValue(), index, value);
     }
 
+    /**
+     * Reads a bounded range in one Binder request. Scalar elements are decoded
+     * as Java values; object elements are returned as RootObject handles when
+     * elementType is Object.class.
+     */
+    @SuppressWarnings("unchecked")
+    public <R> java.util.List<R> getArrayElements(
+            int startIndex, int count, Class<R> elementType
+    ) throws android.os.RemoteException {
+        ensureArray();
+        if (startIndex < 0 || count < 0) throw new IndexOutOfBoundsException("Negative array range");
+        if (elementType == null) throw new IllegalArgumentException("Element type is null");
+        if (count > 1024) throw new IllegalArgumentException("Array batch exceeds 1024 elements");
+        RootCoreValue result = session.getArrayElements(referenceValue(), startIndex, count);
+        if (result.getKind() != RootCoreValue.Kind.ARRAY) {
+            throw new IllegalStateException("Invalid remote array range result");
+        }
+        java.util.List<R> values = new java.util.ArrayList<>(count);
+        for (RootCoreValue item : result.asSequence()) {
+            Object decoded = session.decodeApiValue(item, elementType);
+            if (decoded != null && elementType != Object.class
+                    && !RootCoreTypes.box(elementType).isInstance(decoded)) {
+                throw new ClassCastException("Array element is not of requested type "
+                        + elementType.getName());
+            }
+            values.add((R) decoded);
+        }
+        return java.util.Collections.unmodifiableList(values);
+    }
+
+    /** Writes a bounded range in one Binder request. */
+    public void setArrayElements(int startIndex, java.util.List<?> values)
+            throws android.os.RemoteException {
+        ensureArray();
+        if (startIndex < 0) throw new IndexOutOfBoundsException("Negative array index");
+        if (values == null) throw new IllegalArgumentException("Array values are null");
+        if (values.size() > 1024) throw new IllegalArgumentException("Array batch exceeds 1024 elements");
+        session.setArrayElements(referenceValue(), startIndex, values);
+    }
+
     private void ensureArray() {
         ensureOpen();
         if (!typeName.endsWith("[]")) {
