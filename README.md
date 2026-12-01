@@ -266,7 +266,6 @@ purpose shell or arbitrary command execution interface.
 
 `RootCoreSession` provides:
 
-- `execute(RootCoreRequest)`
 - `ping()`
 - `createObject(Class<T>)`
 - `createObject(Class<T>, RootCoreArguments)`
@@ -278,9 +277,9 @@ purpose shell or arbitrary command execution interface.
 - `isConnected()`
 - `getSessionId()`
 
-Typed operation failures are returned in `RootCoreResponse`.
-`RootCoreException` exposes the error code, remote type, operation and
-structured details when a typed API operation fails.
+Typed operation failures from the public object and class APIs are thrown as
+`RootCoreException`, which exposes the error code, remote type, operation and
+structured details. Raw protocol requests and responses are internal.
 
 Binder death closes the client session. A new session can be opened
 independently after the previous session has terminated.
