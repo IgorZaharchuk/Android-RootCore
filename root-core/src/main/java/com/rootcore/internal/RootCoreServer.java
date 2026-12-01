@@ -1252,7 +1252,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         }
     }
 
-    private static void requireRemoteMethod(Method method) {
+    private void requireRemoteMethod(Method method) {
         if (method.getDeclaringClass() == Object.class) {
             throw new SecurityException(
                     "Methods declared by java.lang.Object are not remote targets: "
