@@ -142,14 +142,17 @@ application's ClassLoader. Constructors and invoked methods execute as UID 0.
 - `getField(...)` and `getObjectField(...)`
 - `setField(...)`
 - `close()`
-- `getArrayLength()`, `getArrayElement(...)` and `setArrayElement(...)` for remote arrays
+- `getArrayLength()`, `getArrayElement(...)`, `getArrayObject(...)` and `setArrayElement(...)` for remote arrays
 
 Arrays (except `byte[]`), lists, sets, maps and other object results are
 returned as live `RootObject<T>` handles. Operations on these handles affect
 the original object in the root process. Collection contract methods such as
 `List.get/add`, `Set.contains/add` and `Map.get/put/remove` are available
-through `invoke(...)`. These contract methods require the `INVOKE`
-capability. Array element reads and writes use `READ` and `WRITE`.
+through `invoke(...)`. Methods returning another object use
+`invokeObject(...)`; fields returning objects use `getObjectField(...)`.
+Array object elements can be retrieved with `getArrayObject(...)`. These
+collection contract methods require the `INVOKE` capability. Array element
+reads and writes use `READ` and `WRITE`.
 
 A remote object handle belongs to its creating session. Handles from another
 session cannot be used as arguments in the current session.
