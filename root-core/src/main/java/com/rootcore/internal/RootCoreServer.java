@@ -1088,7 +1088,7 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
         );
     }
 
-    private static String rootTypeName(Class<?> type) {
+    static String rootTypeName(Class<?> type) {
         if (type.isArray()) {
             return rootTypeName(type.getComponentType()) + "[]";
         }
