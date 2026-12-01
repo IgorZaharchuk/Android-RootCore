@@ -921,15 +921,27 @@ public final class RootCoreSession implements AutoCloseable {
             output.write(data);
             output.getFD().sync();
         } catch (Throwable error) {
-            config.delete();
+            if (config.exists() && !config.delete()) {
+                android.util.Log.e(
+                        "RootCore", "Could not delete incomplete bootstrap config"
+                );
+            }
             if (error instanceof IOException) throw (IOException) error;
             throw new IOException("Cannot write Root Core bootstrap config", error);
         }
 
-        config.setReadable(false, false);
-        config.setWritable(false, false);
-        config.setReadable(true, true);
-        config.setWritable(true, true);
+        boolean privatePermissions = config.setReadable(false, false)
+                && config.setWritable(false, false)
+                && config.setReadable(true, true)
+                && config.setWritable(true, true);
+        if (!privatePermissions) {
+            if (config.exists() && !config.delete()) {
+                android.util.Log.e(
+                        "RootCore", "Could not delete insecure bootstrap config"
+                );
+            }
+            throw new IOException("Cannot secure Root Core bootstrap config");
+        }
         return config;
     }
 
