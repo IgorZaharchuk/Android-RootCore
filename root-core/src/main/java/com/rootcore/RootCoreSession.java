@@ -439,6 +439,7 @@ public final class RootCoreSession implements AutoCloseable {
     private static final int CALLBACK_EXECUTOR_THREADS = 16;
     private static final int CALLBACK_EXECUTOR_QUEUE_CAPACITY = 16;
     private static final long CALLBACK_TIMEOUT_MS = 20_000L;
+    private static final int MAX_REGISTERED_CALLBACKS = 256;
     private static final int BINDER_EXECUTOR_QUEUE_CAPACITY = 64;
     private static final long BINDER_CALL_TIMEOUT_MS = 25_000L;
     private static final long ROOT_PROCESS_REAPER_TIMEOUT_MS = 20_000L;
@@ -450,6 +451,12 @@ public final class RootCoreSession implements AutoCloseable {
         String callbackId = UUID.randomUUID().toString();
         synchronized (stateLock) {
             ensureOpen();
+            if (callbacks.size() >= MAX_REGISTERED_CALLBACKS) {
+                throw new IllegalStateException(
+                        "RootCore callback reference limit reached ("
+                                + MAX_REGISTERED_CALLBACKS + ")"
+                );
+            }
             callbacks.put(callbackId, callback);
         }
         return new RootCallbackRef(this, callbackId, sessionId);
@@ -499,8 +506,11 @@ public final class RootCoreSession implements AutoCloseable {
                 return response;
             } catch (TimeoutException error) {
                 future.cancel(true);
+                // A callback that ignores interruption could permanently occupy
+                // a bounded worker. Close the session rather than leak capacity.
+                close();
                 throw new TimeoutException("Callback timed out after "
-                        + CALLBACK_TIMEOUT_MS + " ms");
+                        + CALLBACK_TIMEOUT_MS + " ms; session was closed");
             } catch (InterruptedException error) {
                 future.cancel(true);
                 Thread.currentThread().interrupt();
