@@ -590,8 +590,15 @@ public final class RootCoreSession implements AutoCloseable {
     }
 
     Object decodeApiValue(RootCoreValue value, Class<?> expectedType) {
-        if (value == null) return null;
         Class<?> target = expectedType == null ? Object.class : expectedType;
+        if (value == null) {
+            if (target.isPrimitive()) {
+                throw new IllegalStateException(
+                        "Missing result cannot be decoded as " + target.getName()
+                );
+            }
+            return null;
+        }
 
         switch (value.getKind()) {
             case NULL:
