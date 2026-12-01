@@ -1,5 +1,7 @@
 package com.rootcore;
 
+import com.rootcore.internal.RootCoreResponse;
+
 /**
  * Client-side handle for static members of a client application class
  * loaded in the RootCore process.
