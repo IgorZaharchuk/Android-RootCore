@@ -14,7 +14,7 @@ import java.util.Map;
 
 /** Bundle-based wire codec for RootCore Protocol v3. */
 public final class RootCoreCodec {
-    public static final int PROTOCOL_VERSION = 3;
+    public static final int PROTOCOL_VERSION = RootCoreRequest.PROTOCOL_VERSION;
 
     public static final int MAX_REQUEST_BYTES = 256 * 1024;
     public static final int MAX_RESPONSE_BYTES = 256 * 1024;
