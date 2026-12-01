@@ -637,6 +637,16 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     Object target = entry.acquireLease();
     try {
         String name = stringArg(args, "fieldName");
+        if (target.getClass().isArray()) {
+            if ("$length".equals(name)) {
+                return com.rootcore.RootCoreValue.of(
+                        java.lang.reflect.Array.getLength(target)
+                );
+            }
+            int index = parseArrayIndex(name);
+            Object item = java.lang.reflect.Array.get(target, index);
+            return toRootValue(item, target.getClass().getComponentType());
+        }
         java.lang.reflect.Field field = findField(entry.type(), name);
         requireClientClassOrigin(field.getDeclaringClass());
 
@@ -661,6 +671,15 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 
     try {
         String name = stringArg(args, "fieldName");
+        if (target.getClass().isArray()) {
+            int index = parseArrayIndex(name);
+            Class<?> componentType = target.getClass().getComponentType();
+            Object value = fromRootValue(
+                    requiredArg(args, "value"), componentType, leases
+            );
+            java.lang.reflect.Array.set(target, index, value);
+            return com.rootcore.RootCoreValue.voidValue();
+        }
         java.lang.reflect.Field field = findField(entry.type(), name);
         requireClientClassOrigin(field.getDeclaringClass());
 
@@ -785,6 +804,20 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
             throw new IllegalArgumentException("Expected STRING: " + key);
         }
         return value.asString();
+    }
+
+    private static int parseArrayIndex(String fieldName) {
+        if (fieldName == null || !fieldName.startsWith("$index:")) {
+            throw new IllegalArgumentException("Invalid array member");
+        }
+        final int index;
+        try {
+            index = Integer.parseInt(fieldName.substring(7));
+        } catch (NumberFormatException error) {
+            throw new IllegalArgumentException("Invalid array index", error);
+        }
+        if (index < 0) throw new IndexOutOfBoundsException("Negative array index");
+        return index;
     }
 
     private static final int MAX_TYPE_ARRAY_DEPTH = 16;
