@@ -72,6 +72,10 @@ public final class SmokeFixture {
         return "int:" + value;
     }
 
+    public String overload(long value) {
+        return "long:" + value;
+    }
+
     public String echo(String value) {
         return value;
     }
