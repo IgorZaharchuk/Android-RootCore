@@ -492,49 +492,49 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
 }
 
     com.rootcore.RootCoreValue typedInvoke(
-        Map<String, com.rootcore.RootCoreValue> args
-) throws Throwable {
-    List<ObjectEntry> leases = new ArrayList<>();
-    try {
-        ObjectEntry entry = requireObject(args.get("object"));
-        Object target = entry.acquireLease();
-        leases.add(entry);
-
-        String methodName = stringArg(args, "methodName");
-        Class<?>[] parameterTypes = typeArray(args.get("parameterTypes"));
-        Object[] values = objectArray(args.get("arguments"), parameterTypes, leases);
-
-        Method method;
+            Map<String, com.rootcore.RootCoreValue> args
+    ) throws Throwable {
+        List<ObjectEntry> leases = new ArrayList<>();
         try {
-            method = findMethod(entry.type(), methodName, parameterTypes);
-            requireClientClassOrigin(method.getDeclaringClass());
-        } catch (SecurityException notClientMethod) {
-            method = findSafeCollectionMethod(
-                    target, methodName, parameterTypes
-            );
-            if (method == null) throw notClientMethod;
-        }
-        if (method.getDeclaringClass() == Object.class) {
-            throw new SecurityException("Object base methods are not callable");
-        }
-        if (java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
-            throw new SecurityException(
-                    "Static methods must be invoked through INVOKE_STATIC_METHOD"
-            );
-        }
-        if (!method.isAccessible()) method.setAccessible(true);
+            ObjectEntry entry = requireObject(args.get("object"));
+            Object target = entry.acquireLease();
+            leases.add(entry);
 
-        Object result;
-        try {
-            result = method.invoke(target, values);
-        } catch (InvocationTargetException error) {
-            throw unwrap(error);
+            String methodName = stringArg(args, "methodName");
+            Class<?>[] parameterTypes = typeArray(args.get("parameterTypes"));
+            Object[] values = objectArray(args.get("arguments"), parameterTypes, leases);
+
+            Method method;
+            try {
+                method = findMethod(entry.type(), methodName, parameterTypes);
+                requireClientClassOrigin(method.getDeclaringClass());
+            } catch (SecurityException notClientMethod) {
+                method = findSafeCollectionMethod(
+                        target, methodName, parameterTypes
+                );
+                if (method == null) throw notClientMethod;
+            }
+            if (method.getDeclaringClass() == Object.class) {
+                throw new SecurityException("Object base methods are not callable");
+            }
+            if (java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+                throw new SecurityException(
+                        "Static methods must be invoked through INVOKE_STATIC_METHOD"
+                );
+            }
+            if (!method.isAccessible()) method.setAccessible(true);
+
+            Object result;
+            try {
+                result = method.invoke(target, values);
+            } catch (InvocationTargetException error) {
+                throw unwrap(error);
+            }
+            return toRootValue(result, method.getReturnType());
+        } finally {
+            releaseLeases(leases);
         }
-        return toRootValue(result, method.getReturnType());
-    } finally {
-        releaseLeases(leases);
     }
-}
 
     com.rootcore.RootCoreValue typedInvokeStatic(
             Map<String, com.rootcore.RootCoreValue> args
@@ -584,116 +584,116 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     com.rootcore.RootCoreValue typedRelease(
-        Map<String, com.rootcore.RootCoreValue> args
-) throws Throwable {
-    ObjectRef ref = objectRef(args.get("object"));
+            Map<String, com.rootcore.RootCoreValue> args
+    ) throws Throwable {
+        ObjectRef ref = objectRef(args.get("object"));
 
-    if (!sessionId.equals(ref.sessionId)) {
-        throw new SecurityException("Object belongs to another session");
-    }
+        if (!sessionId.equals(ref.sessionId)) {
+            throw new SecurityException("Object belongs to another session");
+        }
 
-    ObjectEntry removed = objects.release(ref.objectId, ref.typeName);
-    if (removed == null) {
-        // Repeated or already completed release is an idempotent no-op.
+        ObjectEntry removed = objects.release(ref.objectId, ref.typeName);
+        if (removed == null) {
+            // Repeated or already completed release is an idempotent no-op.
+            return com.rootcore.RootCoreValue.of(true);
+        }
+
+        if (removed.isClosing()) {
+            Throwable closeError =
+                    removed.closeAndWait(RELEASE_CLOSE_TIMEOUT_MS);
+            if (closeError != null) throw closeError;
+        }
+
         return com.rootcore.RootCoreValue.of(true);
     }
 
-    if (removed.isClosing()) {
-        Throwable closeError =
-                removed.closeAndWait(RELEASE_CLOSE_TIMEOUT_MS);
-        if (closeError != null) throw closeError;
-    }
-
-    return com.rootcore.RootCoreValue.of(true);
-}
-
     com.rootcore.RootCoreValue typedGetField(
-        Map<String, com.rootcore.RootCoreValue> args
-) throws Throwable {
-    ObjectEntry entry = requireObject(args.get("object"));
-    Object target = entry.acquireLease();
-    try {
-        if (target.getClass().isArray()) {
-            if (args.containsKey("arrayLength")) {
-                com.rootcore.RootCoreValue marker =
-                        requiredArg(args, "arrayLength");
-                if (marker.getKind() != com.rootcore.RootCoreValue.Kind.BOOLEAN
-                        || !marker.asBoolean()) {
-                    throw new IllegalArgumentException("Invalid array length request");
+            Map<String, com.rootcore.RootCoreValue> args
+    ) throws Throwable {
+        ObjectEntry entry = requireObject(args.get("object"));
+        Object target = entry.acquireLease();
+        try {
+            if (target.getClass().isArray()) {
+                if (args.containsKey("arrayLength")) {
+                    com.rootcore.RootCoreValue marker =
+                            requiredArg(args, "arrayLength");
+                    if (marker.getKind() != com.rootcore.RootCoreValue.Kind.BOOLEAN
+                            || !marker.asBoolean()) {
+                        throw new IllegalArgumentException("Invalid array length request");
+                    }
+                    return com.rootcore.RootCoreValue.of(
+                            java.lang.reflect.Array.getLength(target)
+                    );
                 }
-                return com.rootcore.RootCoreValue.of(
-                        java.lang.reflect.Array.getLength(target)
+                int index = intArg(args, "arrayIndex");
+                Object item = java.lang.reflect.Array.get(target, index);
+                return toRootValue(item, target.getClass().getComponentType());
+            }
+            if (args.containsKey("arrayLength") || args.containsKey("arrayIndex")) {
+                throw new IllegalArgumentException(
+                        "Array access fields require an array target"
                 );
             }
-            int index = intArg(args, "arrayIndex");
-            Object item = java.lang.reflect.Array.get(target, index);
-            return toRootValue(item, target.getClass().getComponentType());
-        }
-        if (args.containsKey("arrayLength") || args.containsKey("arrayIndex")) {
-            throw new IllegalArgumentException(
-                    "Array access fields require an array target"
-            );
-        }
-        String name = stringArg(args, "fieldName");
-        java.lang.reflect.Field field = findField(entry.type(), name);
-        requireClientClassOrigin(field.getDeclaringClass());
+            String name = stringArg(args, "fieldName");
+            java.lang.reflect.Field field = findField(entry.type(), name);
+            requireClientClassOrigin(field.getDeclaringClass());
 
-        if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-            throw new IllegalArgumentException("Use GET_STATIC_FIELD for static fields");
-        }
-        if (!field.isAccessible()) field.setAccessible(true);
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                throw new IllegalArgumentException("Use GET_STATIC_FIELD for static fields");
+            }
+            if (!field.isAccessible()) field.setAccessible(true);
 
-        Object value = field.get(target);
-        return toRootValue(value, field.getType());
-    } finally {
-        entry.releaseLease();
+            Object value = field.get(target);
+            return toRootValue(value, field.getType());
+        } finally {
+            entry.releaseLease();
+        }
     }
-}
 
     com.rootcore.RootCoreValue typedSetField(
-        Map<String, com.rootcore.RootCoreValue> args
-) throws Throwable {
-    ObjectEntry entry = requireObject(args.get("object"));
-    Object target = entry.acquireLease();
-    List<ObjectEntry> leases = new ArrayList<>();
+            Map<String, com.rootcore.RootCoreValue> args
+    ) throws Throwable {
+        ObjectEntry entry = requireObject(args.get("object"));
+        Object target = entry.acquireLease();
+        List<ObjectEntry> leases = new ArrayList<>();
 
-    try {
-        if (target.getClass().isArray()) {
-            int index = intArg(args, "arrayIndex");
-            Class<?> componentType = target.getClass().getComponentType();
+        try {
+            if (target.getClass().isArray()) {
+                int index = intArg(args, "arrayIndex");
+                Class<?> componentType = target.getClass().getComponentType();
+                Object value = fromRootValue(
+                        requiredArg(args, "value"), componentType, leases
+                );
+                java.lang.reflect.Array.set(target, index, value);
+                return com.rootcore.RootCoreValue.voidValue();
+            }
+            if (args.containsKey("arrayIndex")) {
+                throw new IllegalArgumentException(
+                        "Array access fields require an array target"
+                );
+            }
+            String name = stringArg(args, "fieldName");
+            java.lang.reflect.Field field = findField(entry.type(), name);
+            requireClientClassOrigin(field.getDeclaringClass());
+
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                throw new IllegalArgumentException("Use SET_STATIC_FIELD for static fields");
+            }
+            if (java.lang.reflect.Modifier.isFinal(field.getModifiers())) {
+                throw new IllegalArgumentException("Final fields cannot be modified");
+            }
+            if (!field.isAccessible()) field.setAccessible(true);
+
             Object value = fromRootValue(
-                    requiredArg(args, "value"), componentType, leases
+                    requiredArg(args, "value"), field.getType(), leases
             );
-            java.lang.reflect.Array.set(target, index, value);
+            field.set(target, value);
             return com.rootcore.RootCoreValue.voidValue();
+        } finally {
+            releaseLeases(leases);
+            entry.releaseLease();
         }
-        if (args.containsKey("arrayIndex")) {
-            throw new IllegalArgumentException(
-                    "Array access fields require an array target"
-            );
-        }
-        String name = stringArg(args, "fieldName");
-        java.lang.reflect.Field field = findField(entry.type(), name);
-        requireClientClassOrigin(field.getDeclaringClass());
-
-        if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-            throw new IllegalArgumentException("Use SET_STATIC_FIELD for static fields");
-        }
-        if (java.lang.reflect.Modifier.isFinal(field.getModifiers())) {
-            throw new IllegalArgumentException("Final fields cannot be modified");
-        }
-        if (!field.isAccessible()) field.setAccessible(true);
-
-        Object value = fromRootValue(
-                requiredArg(args, "value"), field.getType(), leases
-        );
-        field.set(target, value);
-        return com.rootcore.RootCoreValue.voidValue();
-    } finally {
-        releaseLeases(leases);
-        entry.releaseLease();
     }
-}
 
     com.rootcore.RootCoreValue typedGetStaticField(
             Map<String, com.rootcore.RootCoreValue> args
@@ -741,21 +741,21 @@ public final class RootCoreServer extends IRootCoreManager.Stub {
     }
 
     private ObjectEntry requireObject(com.rootcore.RootCoreValue value) {
-    ObjectRef ref = objectRef(value);
+        ObjectRef ref = objectRef(value);
 
-    if (!sessionId.equals(ref.sessionId)) {
-        throw new SecurityException("Object belongs to another session");
-    }
+        if (!sessionId.equals(ref.sessionId)) {
+            throw new SecurityException("Object belongs to another session");
+        }
 
-    ObjectEntry entry = objects.get(ref.objectId);
-    if (entry == null) {
-        throw new ObjectClosedException("Unknown or released object ID");
+        ObjectEntry entry = objects.get(ref.objectId);
+        if (entry == null) {
+            throw new ObjectClosedException("Unknown or released object ID");
+        }
+        if (!entry.type().getName().equals(ref.typeName)) {
+            throw new SecurityException("Object reference type does not match registry");
+        }
+        return entry;
     }
-    if (!entry.type().getName().equals(ref.typeName)) {
-        throw new SecurityException("Object reference type does not match registry");
-    }
-    return entry;
-}
 
     private ObjectRef objectRef(com.rootcore.RootCoreValue value) {
         if (value == null || value.getKind()
