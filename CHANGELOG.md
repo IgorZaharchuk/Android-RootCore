@@ -4,6 +4,8 @@
 - Add callback references as a Protocol v4 value kind.
 - Add reverse Binder callback dispatch with bounded execution, deadlines,
   explicit release, and callback-by-value payload validation.
+- Avoid retaining released callback proxies in a session-wide root-side cache.
+- Verify callback registration and release churn beyond 256 references in one session.
 
 # Changelog
 
